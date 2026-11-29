@@ -155,13 +155,13 @@ Function Pad()
 	npos += 1
 EndFunction
 
-; options of one profile are only shown when that profile can be in use: with the automatic profile both are
-bool Function ProfNormal()
-	return SoftTargetNative.GetInt("ProfileAuto") == 1 || SoftTargetNative.GetInt("ProfileMode") != 1
+; options of one profile are only shown while that profile is the active one (Status(0): 1 normal, 2 FreeCam / Coeus)
+bool Function ProfFree()
+	return SoftTargetNative.Status(0) == 2
 EndFunction
 
-bool Function ProfFree()
-	return SoftTargetNative.GetInt("ProfileAuto") == 1 || SoftTargetNative.GetInt("ProfileMode") == 1
+bool Function ProfNormal()
+	return SoftTargetNative.Status(0) != 2
 EndFunction
 
 ; ---- helpers to add one row
@@ -356,8 +356,9 @@ Function PageGeneral()
 	Sec(T("SoftTarget LE", "SoftTarget LE"))
 	AddToggleRow("Enabled", T("Enabled", "Ativado"), 1.0, T("Turns the whole mod on or off.", "Liga ou desliga o mod inteiro."))
 	AddMenuRow("Language", T("Menu language", "Idioma do menu"), 1, 0.0, T("Language of this menu. Page names update the next time you open the menu.", "Idioma deste menu. Os nomes das páginas mudam na próxima vez que abrir o menu."))
+	AddToggleRow("SoftTargetEnabled", T("SoftTarget (automatic turning)", "SoftTarget (giro automático)"), 1.0, T("On: the body turns by itself toward the nearest enemy when you attack. Off: only the lock-on works, with no automatic turning (the Targeting page is hidden).", "Ligado: o corpo vira sozinho para o inimigo mais próximo quando ataca. Desligado: só o lock-on funciona, sem giro automático (a página Alvo e combos fica escondida)."))
 	Sec(T("Profile", "Perfil"))
-	AddToggleRow("ProfileAuto", T("Automatic profile", "Perfil automático"), 1.0, T("On: weapon or spell in hand = FreeCam / Coeus profile (directional movement), sheathed = Normal profile. Off: you choose the profile below.", "Ligado: arma ou magia na mão = perfil FreeCam / Coeus (movimento direcional), guardada = perfil Normal. Desligado: escolhes o perfil abaixo."))
+	AddToggleRow("ProfileAuto", T("Automatic profile", "Perfil automático"), 1.0, T("On: follows the Coeus state (directional movement active = FreeCam profile, otherwise Normal; without Coeus, weapon or spell in hand counts). Off: you choose the profile below. Only the options of the active profile are shown in the other pages.", "Ligado: segue o estado do Coeus (movimento direcional ativo = perfil FreeCam, senão Normal; sem Coeus conta a arma ou magia na mão). Desligado: escolhes o perfil abaixo. Nas outras páginas só aparecem as opções do perfil ativo."))
 	if SoftTargetNative.GetInt("ProfileAuto") == 0
 		AddMenuRow("ProfileMode", T("Profile", "Perfil"), 7, 1.0, T("Normal: no directional movement (Coeus off, or Coeus with EnableUnsheathed=0, so weapons-drawn movement is vanilla). FreeCam / Coeus: Coeus directional movement is active with weapons drawn (EnableUnsheathed=1). Pick the one that matches your Coeus setting.", "Normal: sem movimento direcional (Coeus desligado, ou Coeus com EnableUnsheathed=0, então com armas na mão o movimento é o do jogo). FreeCam / Coeus: o movimento direcional do Coeus está ativo com armas na mão (EnableUnsheathed=1). Escolha o que corresponde à sua configuração do Coeus."))
 	endIf
@@ -415,6 +416,9 @@ Function PageLock()
 EndFunction
 
 Function PageTargeting()
+	if SoftTargetNative.GetInt("SoftTargetEnabled") == 0
+	AddStatusRow(T("SoftTarget (automatic turning)", "SoftTarget (giro automático)"), T("Off", "Desligado"), T("Turn it on in the General page to use the options of this page. The lock-on keeps working.", "Ligue na página Geral para usar as opções desta página. O lock-on continua a funcionar."))
+	else
 	Sec(T("Detection area (the nearest enemy is chosen)", "Área de deteção (escolhe sempre o inimigo mais próximo)"))
 	AddMenuRow("Shape", T("Shape", "Forma"), 2, 1.0, T("Cone in front of the player, or a full circle around (best with directional or 360 movement).", "Cone à frente do jogador, ou um círculo completo à volta (melhor com movimento direcional ou de 360 graus)."))
 	AddSliderRow("Range", T("Range", "Alcance"), 100.0, 1500.0, 10.0, 450.0, 1.0, 0, "{0}", T("How far an enemy can be and still be picked. It is measured to the part of the body closest to you (head, legs, wings, tail), not to its center. 140 is about 2 meters.", "A que distância um inimigo ainda pode ser escolhido. Mede-se até à parte do corpo mais próxima de si (cabeça, pernas, asas, cauda), não até ao centro. 140 é cerca de 2 metros."))
@@ -442,6 +446,7 @@ Function PageTargeting()
 	if ProfFree()
 	Sec(T("FreeCam / Coeus profile", "Perfil FreeCam / Coeus"))
 	AddSliderRow("AttackPulseMs", T("Turn while walking", "Virar enquanto anda"), 0.0, 1500.0, 50.0, 350.0, 0.001, 1, "{2} s", T("Only when 'Face the target, move by screen' is off (or not working): each attack turns the walking body toward the enemy for this long. 0 = never.", "Só quando 'Encarar o alvo, andar pelo ecrã' está desligado (ou não funciona): cada ataque vira o corpo em movimento para o inimigo durante este tempo. 0 = nunca."))
+	endIf
 	endIf
 EndFunction
 
