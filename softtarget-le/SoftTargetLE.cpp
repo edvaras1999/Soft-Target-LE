@@ -36,7 +36,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.27.0 (MCM e INI reorganizados; perfil automatico; Keytrace/DMK em 3 modos; viga: corpo livre como na 0.26.5)"
+#define PLUGIN_VERSION_STR	"0.27.1 (perfil automatico pelo Coeus; interruptor SoftTarget; viga: sentido pelas teclas; lock so solta com alvo morto; filtro de colisao em cache)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -87,6 +87,7 @@ namespace
 		int		verticalInvert;	// 1 = inverte o sentido da inclinacao
 		float	verticalLimitDeg;// inclinacao maxima, em graus
 		int		language;		// idioma do menu: 0 = ingles, 1 = portugues
+		int		softTarget;		// v0.27.1: 0 = sem giro automatico (SoftTarget); o lock-on continua
 		int		profileAuto;	// v0.27.0: 1 = perfil automatico (arma na mao = FreeCam/Coeus, senao normal)
 		int		dmkMode;		// v0.27.0: 0 desligado, 1 ligado, 2 so em combate (variaveis DMK)
 		int		ktMode;			// v0.27.0: 0 desligado, 1 ligado, 2 so em combate com lock/SoftTarget (mascara Keytrace)
@@ -263,6 +264,7 @@ namespace
 		{ "VerticalInvert",			'i', &g_cfg.verticalInvert,		0.0f },
 		{ "VerticalLimitDegrees",	'f', &g_cfg.verticalLimitDeg,	45.0f },
 		{ "Language",				'i', &g_cfg.language,			0.0f },
+		{ "SoftTargetEnabled",		'i', &g_cfg.softTarget,		1.0f },
 		{ "ProfileAuto",			'i', &g_cfg.profileAuto,		1.0f },
 		{ "ProfileMode",			'i', &g_cfg.profileMode,		1.0f },
 		{ "LockOnSwitchKey",		'i', &g_cfg.lockOnSwitchKey,	0.0f },
@@ -721,7 +723,18 @@ namespace
 	}
 
 	// Perfil escolhido no menu: true = TDM (movimento direcional do Coeus com armas na mao).
-	volatile LONG g_drawnCache = 0;		// v0.27.0: arma/magia na mao (atualizado no ciclo principal)
+	volatile LONG g_drawnCache = 0;		// v0.27.1: estado automatico (Coeus: movimento direcional ativo; sem Coeus: arma na mao), atualizado no ciclo principal
+	bool AutoCoeusNow()
+	{
+		// o estado e o do proprio Coeus (Coeus_IsDirectionalMovementActive); sem Coeus conta a arma/magia na mao
+		if(g_coeusDirActive)
+		{
+			__try { return g_coeusDirActive() ? true : false; } __except(EXCEPTION_EXECUTE_HANDLER) { }
+		}
+		bool dr = false;
+		__try { PlayerCharacter * p = Engine::Player(); dr = p && p->actorState.IsWeaponDrawn(); } __except(EXCEPTION_EXECUTE_HANDLER) { dr = false; }
+		return dr;
+	}
 	bool InCoeusProfile() { return g_cfg.profileAuto ? (g_drawnCache != 0) : (g_cfg.profileMode == 1); }
 
 	// ------------------------------------------------------------------ funcoes nativas (menu)
@@ -868,7 +881,7 @@ namespace
 	{
 		switch(what)
 		{
-			case 0: return InCoeusProfile() ? 2 : 1;
+			case 0: return (g_cfg.profileAuto ? AutoCoeusNow() : (g_cfg.profileMode == 1)) ? 2 : 1;		// v0.27.1: ao vivo (com o menu aberto o ciclo principal pode estar parado)
 			case 1: return g_sloIsLockOn ? 1 : 0;
 			case 2: return (g_coeusExternal || g_coeusDirActive) ? 1 : 0;
 			case 3: return (g_lockActive || g_lockOwn) ? 1 : 0;
@@ -1788,6 +1801,7 @@ namespace
 
 	// v0.16.2: o mod so age com um jogo carregado (save ou jogo novo) e nunca mexe na camera/corpo com um menu aberto.
 	volatile LONG	g_gameLive = 0;
+	volatile LONG	g_envFilterReset = 1;		// v0.27.1: 1 = reler o filtro de colisao do jogador (carregamento de jogo)
 	DWORD			g_perfLast = 0;
 
 	// v0.23.0: ritmo minimo (ms) das threads rapidas por modo de desempenho (0 leve, 1 normal, 2 potente) e medicao de CPU por thread
@@ -2651,17 +2665,35 @@ namespace
 		void * world = ((_EnvCellWorld)0x004C5430)(cell);
 		if(!world) return false;
 		// filtro de colisao do personagem (grupo do sistema: assim o raio nao acerta no proprio jogador)
-		UInt32 filter = 0;
-		void * proc = *(void **)(pl + 0x88);
-		void * mid = proc ? *(void **)((UInt8 *)proc + 0x04) : NULL;
-		void * ctrl = mid ? *(void **)((UInt8 *)mid + 0x15C) : NULL;
-		if(ctrl)
+		// v0.27.1: o filtro do jogador e fixo. Antes lia-se por uma funcao virtual do controlador do personagem a CADA raio; esse objeto e destruido e
+		// recriado (ragdoll, montaria, mobiliario, carregamentos) e apanha-lo a meio da destruicao da "pure virtual function call" (R6025).
+		// Agora le-se uma vez, so com o personagem estavel, e repete-se raramente.
+		static UInt32 s_filter = 0; static DWORD s_filterT = 0; static bool s_haveF = false; static int s_fLog = 0;
+		if(g_envFilterReset) { s_haveF = false; g_envFilterReset = 0; }
 		{
-			typedef UInt32 * (__thiscall * _Flt)(void *, UInt32 *);
-			UInt32 tmp = 0;
-			(*(_Flt **)ctrl)[8](ctrl, &tmp);
-			filter = tmp;
+			const DWORD nowT = GetTickCount();
+			if(!s_haveF || (DWORD)(nowT - s_filterT) > 15000)
+			{
+				if(g_gameLive && !g_menuGate && !PlayerAIDriven())
+				{
+					void * proc = *(void **)(pl + 0x88);
+					void * mid = proc ? *(void **)((UInt8 *)proc + 0x04) : NULL;
+					void * ctrl = mid ? *(void **)((UInt8 *)mid + 0x15C) : NULL;
+					if(ctrl)
+					{
+						if(s_fLog < 6) { ++s_fLog; _MESSAGE("env: reading the player collision filter"); }
+						typedef UInt32 * (__thiscall * _Flt)(void *, UInt32 *);
+						UInt32 tmp = 0;
+						(*(_Flt **)ctrl)[8](ctrl, &tmp);
+						s_filter = tmp; s_haveF = true;
+					}
+					s_filterT = nowT;
+				}
+				else if(s_haveF) s_filterT = nowT - 14000;		// instavel: tenta de novo daqui a 1 s
+			}
 		}
+		if(!s_haveF) return false;
+		const UInt32 filter = s_filter;
 		__declspec(align(16)) UInt8 pd[0xC0];
 		memset(pd, 0, sizeof(pd));
 		float * from = (float *)(pd + 0x00);
@@ -2949,12 +2981,20 @@ namespace
 				// v0.26.5: o sentido (frente/tras) fica fixo e so inverte se pedires claramente o contrario durante 250 ms; o input de lado vira movimento ao longo
 				// da viga (>= 60% da velocidade); mantem-se o BeamSpeed (sem reducao com Shift) e o fim da viga.
 				static float s_sg = 0.0f; static DWORD s_sgT = 0, s_call = 0;
-				if(s_sg == 0.0f || (DWORD)(tn - s_call) > 300) { s_sg = along >= 0.0f ? 1.0f : -1.0f; s_sgT = 0; }
+				// v0.27.1: o sentido vem das TECLAS e da camera (W = para onde a camera olha), nao do vetor medido em relacao ao corpo:
+				// o corpo roda ao virar e o mesmo S passava a contar como o sentido contrario (duplo clique). Sem teclas (comando) usa o vetor.
+				float ak = along / len;
+				{
+					const float kx = (g_kRight ? 1.0f : 0.0f) - (g_kLeft ? 1.0f : 0.0f), ky = (g_kFwd ? 1.0f : 0.0f) - (g_kBack ? 1.0f : 0.0f);
+					const float kl = sqrtf(kx * kx + ky * ky);
+					if(kl > 0.1f) { const float ac = WrapPi(g_railHead - camYaw); ak = (kx * sinf(ac) + ky * cosf(ac)) / kl; }
+				}
+				if(s_sg == 0.0f || (DWORD)(tn - s_call) > 300) { s_sg = ak >= 0.0f ? 1.0f : -1.0f; s_sgT = 0; }
 				s_call = tn;
-				const float raw = along >= 0.0f ? 1.0f : -1.0f;
+				const float raw = ak >= 0.0f ? 1.0f : -1.0f;
 				if(raw != s_sg)
 				{
-					if(fabsf(along) > 0.35f * len) { if(!s_sgT) s_sgT = tn; else if((DWORD)(tn - s_sgT) > 250) { s_sg = raw; s_sgT = 0; } }
+					if(fabsf(ak) > 0.35f) { if(!s_sgT) s_sgT = tn; else if((DWORD)(tn - s_sgT) > 100) { s_sg = raw; s_sgT = 0; } }
 					else s_sgT = 0;
 				}
 				else s_sgT = 0;
@@ -3990,11 +4030,11 @@ namespace
 		const UInt32 life = Engine::LifeState(a);
 		{
 			static UInt32 s_lastLife = 0xFFFF; static int s_lifeLogN = 0;
-			if(life != s_lastLife) { s_lastLife = life; if(s_lifeLogN < 30) { ++s_lifeLogN; _MESSAGE("lock: target %08X life state is now %u", (unsigned)a->formID, (unsigned)life); } }
+			if(life != s_lastLife) { s_lastLife = life; if(s_lifeLogN < 80) { ++s_lifeLogN; _MESSAGE("lock: target %08X life state is now %u (t=%lu ms, player AI-driven %d)", (unsigned)a->formID, (unsigned)life, (unsigned long)now, (int)PlayerAIDriven()); } }
 		}
 		// v0.18.1: em bleedout / caido (estados 7 e 8) o alvo mantem-se: ainda esta vivo e pode levantar-se.
-		const bool downedKeep = g_cfg.keepBleedout && (life == 7 || life == 8);
-		if(life != 0 && !(g_cfg.allowReanimated && life == 4) && !downedKeep) { LockLoseOrNext(player, "target died"); return; }
+		// v0.27.1: o lock so larga com o alvo MORTO (2) ou reciclado (5). A morrer (1: execucoes), caido, inconsciente, reanimar... mantem-se.
+		if(life == 2 || life == 5) { LockLoseOrNext(player, "target died"); return; }
 
 		const NiPoint3 pos = Engine::Position(a);
 		const NiPoint3 me = Engine::Position(player);
@@ -5129,11 +5169,7 @@ namespace
 			PlayerCharacter * player = Engine::Player();
 			if(!player) { phase = 0; continue; }
 
-			{
-				bool dr = false;
-				__try { dr = player->actorState.IsWeaponDrawn(); } __except(EXCEPTION_EXECUTE_HANDLER) { dr = false; }
-				g_drawnCache = dr ? 1 : 0;
-			}
+			g_drawnCache = AutoCoeusNow() ? 1 : 0;
 			const bool coeusProfile = InCoeusProfile();
 			if((int)coeusProfile != lastProfile)
 			{
@@ -5717,6 +5753,7 @@ namespace
 	bool SoftTargetBlocked()
 	{
 		if(g_lockOwn) return false;
+		if(!g_cfg.softTarget) return true;		// v0.27.1: interruptor geral do SoftTarget
 		if(g_cfg.noSoftFirstPerson && IsFirstPerson()) return true;
 		if(g_cfg.noSoftBow)
 		{
@@ -6067,6 +6104,7 @@ namespace
 
 			case SKSEMessagingInterface::kMessage_PreLoadGame:
 				g_gameLive = 0;
+				g_envFilterReset = 1;
 				if(g_lockOwn) LockOff("loading a game");
 				break;
 
