@@ -1,22 +1,16 @@
 # SoftTarget LE
 
-The DLL exports `SoftTarget_GetLockedFormID` and `SoftTarget_GetAssistFormID` for other plugins. Both return `0` when unavailable; the assist getter returns the locked actor's FormID only while ranged assist is active.
+Plugin SKSE sem scripts para Skyrim LE 1.9.32 + SKSE 1.7.3 (menu SkyUI/MCM).
+Lock-On proprio, SoftTarget (giro automatico, so no perfil FreeCam/Coeus), previsao de disparo e sensores do ambiente (RaySense).
 
-Golpes auto-direcionados para Skyrim LE (1.9.32.0 + SKSE 1.7.3), sem Papyrus e sem travar a mira.
-Ao atacar, o personagem vira para o inimigo mais proximo dentro de um cone a frente.
+## Compilar
+Aba **Actions** > "Build SoftTarget LE" > Run workflow (corre tambem a cada envio).
+Baixe o artefacto **SoftTargetLE-instalacao**: pasta `Data` pronta para instalar com o MO2.
 
-Estado: versao 0.1, ainda nao testada no jogo.
+## Estrutura do repositorio
+- `softtarget-le/` codigo C++ (DLL)
+- `papyrus/src/` scripts do menu; `papyrus/stubs/` stubs para o compilador
+- `dist/Data/` tudo o que entra tal e qual no pacote (ini, esp, interface, json do BDI)
+- `.github/workflows/build.yml` build unico (DLL + Papyrus + pacote)
 
-## Como compilar (tudo no GitHub)
-1. Envie estes ficheiros para o repositorio (mantendo as pastas).
-2. Aba **Actions** > "Build SoftTarget LE" > **Run workflow** (ou ele corre sozinho a cada envio).
-3. No fim, baixe o artefacto **resultado**: contem `SoftTargetLE.dll` e `build.log`.
-
-## Como instalar para testar
-- `SoftTargetLE.dll` em `Data/SKSE/Plugins/`
-- `SoftTargetLE.ini` (da pasta `dist/`) em `Data/SKSE/Plugins/`
-- Log do jogo: `Documentos/My Games/Skyrim/SKSE/SoftTargetLE.log`
-
-## Licenca
-GPL-3.0. A configuracao de compilacao e os enderecos da LE vem do FreeClimb LE
-(baseado no FreeClimb de Eelta, GPL-3.0).
+Licenca: GPL-3.0.
