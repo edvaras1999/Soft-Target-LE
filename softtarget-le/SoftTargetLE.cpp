@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.28.1 (Coeus ao vivo, relogio de alta precisao, camera do lock suave, regra da parede, lock mais proximo, lock sniper)"
+#define PLUGIN_VERSION_STR	"0.28.2 (perfil Normal fixo: camera segue o alvo sempre e sem inclinacao vertical; sniper ve alvos de celulas vizinhas)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -1961,16 +1961,68 @@ namespace
 		return v;
 	}
 
+	// v0.28.2: atores de TODAS as celulas exteriores carregadas (a lista da celula do jogador nao tem os das celulas vizinhas: alvos longe).
+	// Percorre o mapa de celulas do mundo (NiTPointerMap: +4 buckets, +8 tabela, entrada = next/key/val) com validacao de cada celula; qualquer erro = ignora.
+	int GatherFarActors(PlayerCharacter * player, Actor ** out, int n, int maxN)
+	{
+		__try
+		{
+			TESObjectCELL * mine = Engine::ParentCell(player);
+			if(!mine) return n;
+			TESWorldSpace * ws = *(TESWorldSpace **)((UInt8 *)mine + 0x84);
+			if(!ws || ((TESForm *)ws)->formType != kFormType_WorldSpace) return n;
+			UInt8 * map = *(UInt8 **)((UInt8 *)ws + 0x24);
+			if(!map) return n;
+			const UInt32 nb = *(UInt32 *)(map + 4);
+			UInt8 ** tab = *(UInt8 ***)(map + 8);
+			if(!tab || nb == 0 || nb > 16384) return n;
+			int cells = 0;
+			for(UInt32 b = 0; b < nb && cells < 400 && n < maxN; ++b)
+			{
+				UInt8 * e = tab[b];
+				int guard = 0;
+				while(e && guard++ < 64 && n < maxN)
+				{
+					TESObjectCELL * cell = *(TESObjectCELL **)(e + 8);
+					e = *(UInt8 **)e;
+					if(!cell || cell == mine || ((TESForm *)cell)->formType != kFormType_Cell) continue;
+					++cells;
+					const UInt32 * raw = (const UInt32 *)&cell->objectList;
+					TESObjectREFR ** items = (TESObjectREFR **)raw[0];
+					UInt32 count = (raw[1] < raw[2]) ? raw[1] : raw[2];
+					if(!items || count == 0) continue;
+					if(count > 20000) count = 20000;
+					for(UInt32 i = 0; i < count && n < maxN; ++i)
+					{
+						TESObjectREFR * ref = items[i];
+						if(!ref || ref == (TESObjectREFR *)player || ref->formType != kFormType_Character) continue;
+						Actor * a = DYNAMIC_CAST(ref, TESObjectREFR, Actor);
+						if(!a) continue;
+						bool dup = false;
+						for(int k = 0; k < n; ++k) if(out[k] == a) { dup = true; break; }
+						if(!dup) out[n++] = a;
+					}
+				}
+			}
+		}
+		__except(EXCEPTION_EXECUTE_HANDLER) { }
+		return n;
+	}
+
 	// v0.28.1: Lock Sniper - o inimigo sobre a mira a qualquer distancia (ate LockSniperMaxDistance), so quando o lock normal nao achou nada.
 	// Usa a direcao real da camera com uma tolerancia pequena; exige linha de visao; com LockSniperAny aceita tambem quem ainda nao e hostil (longe).
 	Actor * SniperPick(PlayerCharacter * player, float * outAngle)
 	{
 		float o[3], d[3];
 		if(!CameraRay(player, o, d)) return NULL;
-		Actor * list[512];
+		Actor * list[1024];
 		UInt32 hid[64], hh[64];
 		int hc = 0;
-		const int n = GatherActors(player, list, 512, hid, hh, &hc);
+		int n = GatherActors(player, list, 1024, hid, hh, &hc);
+		const int n0 = n;
+		n = GatherFarActors(player, list, n, 1024);
+		int rejLife = 0, rejNoBody = 0, rejRole = 0, rejElig = 0, rejAng = 0, rejLos = 0;
+		float nearAng = 1e9f, nearDist = 0.0f; UInt32 nearId = 0;
 		const NiPoint3 me = Engine::Position(player);
 		const float tol = g_cfg.lockSniperDeg * kPi / 180.0f;
 		Actor * best = NULL; float bestAng = 1e9f, bestDist = 0.0f;
@@ -1983,22 +2035,29 @@ namespace
 			const float dist = sqrtf(dx * dx + dy * dy + dz * dz);
 			if(dist > g_cfg.lockSniperMax || dist < 50.0f) continue;
 			const UInt32 life = Engine::LifeState(a);
-			if(life != 0 && !(g_cfg.allowReanimated && life == 4)) continue;
-			if(!a->GetNiNode()) continue;
+			if(life != 0 && !(g_cfg.allowReanimated && life == 4)) { ++rejLife; continue; }
+			if(!a->GetNiNode()) { ++rejNoBody; continue; }
 			if(g_cfg.lockSniperAny)
 			{
-				if(IsPlayerMount(a, player) || IsTeammateActor(a)) continue;
+				if(IsPlayerMount(a, player) || IsTeammateActor(a)) { ++rejRole; continue; }
 			}
-			else if(!LockEligible(a, player, hid, hc)) continue;
-			if(AngleToRay(o, d, pos.x, pos.y, pos.z + 80.0f) > tol + atan2f(150.0f, dist) + 0.05f) continue;
+			else if(!LockEligible(a, player, hid, hc)) { ++rejElig; continue; }
+			const float pre = AngleToRay(o, d, pos.x, pos.y, pos.z + 80.0f);
+			if(pre < nearAng) { nearAng = pre; nearDist = dist; nearId = a->formID; }
+			if(pre > tol + atan2f(150.0f, dist) + 0.05f) { ++rejAng; continue; }
 			float ang = 0.0f, c[3];
-			if(!EvalBody(a, o, d, &ang, c)) continue;
-			if(ang > tol) continue;
+			if(!EvalBody(a, o, d, &ang, c)) { ++rejAng; continue; }
+			if(ang > tol) { ++rejAng; continue; }
 			if(ang < bestAng || (fabsf(ang - bestAng) < 0.0005f && dist < bestDist))
 			{
-				if(LosState(a, true) == 0) continue;
+				if(LosState(a, true) == 0) { ++rejLos; continue; }
 				bestAng = ang; best = a; bestDist = dist;
 			}
+		}
+		if(!best)
+		{
+			static int s_dn = 0;
+			if(s_dn < 40) { ++s_dn; _MESSAGE("sniper: %d actors (%d in the cell, %d in neighbour cells); rejected: dead %d, no body %d, ally/mount %d, not eligible %d, off the crosshair %d, no line of sight %d; closest to the crosshair: %08X at %.0f units, %.1f deg", n, n0, n - n0, rejLife, rejNoBody, rejRole, rejElig, rejAng, rejLos, (unsigned)nearId, nearDist, nearAng * 180.0f / kPi); }
 		}
 		if(best && outAngle) *outAngle = bestAng;
 		return best;
@@ -5698,7 +5757,10 @@ namespace
 			const bool bowReady3 = g_lockOwn && !firstPerson && g_cfg.bowLockCamera && BowEquipped(player);
 			// v0.16.7: LockTiltAlways: em 3a pessoa, com o lock ligado, o corpo/cabeca olha sempre para o alvo (nao so com o arco).
 			const bool tiltAlways3 = g_cfg.lockTiltAlways && g_lockOwn && !firstPerson;
-			const bool useTilt = g_hasPitch && (((g_cfg.verticalMode & 1) && rangedNow) || (g_lockOwn && (g_assist || firstPerson)) || bowReady3 || tiltAlways3);
+			// v0.28.2: no perfil Normal NAO ha inclinacao vertical automatica (nem magias, nem lock sempre, nem 1a pessoa); fica so a do arco com o lock e a do disparo previsto
+			const bool useTilt = g_hasPitch && (coeusProfile
+				? (((g_cfg.verticalMode & 1) && rangedNow) || (g_lockOwn && (g_assist || firstPerson)) || bowReady3 || tiltAlways3)
+				: (bowReady3 || (g_lockOwn && g_assist && RangedHeld(player))));
 
 				// v0.24.0: no cavalo o lock prende a camera (e com ela a mira e o disparo) ao alvo; ao largar o lock a camera volta ao modo de antes.
 				{
@@ -5836,7 +5898,7 @@ namespace
 				//  - camera presa ao corpo (0xB4 = 0): escreve-se o angulo da propria camera;
 				//  - camera de deslocamento (0xB4 = 1, TDM): o deslocamento caminha para (alvo - corpo).
 				const bool bowLockCam = coeusProfile && g_cfg.bowLockCamera && BowAiming(player);
-				if(g_lockOwn && ((g_cfg.lockCameraFollow && !coeusProfile) || bowLockCam || viewCtl))
+				if(g_lockOwn && (!coeusProfile || bowLockCam || viewCtl))		// v0.28.2: no perfil Normal a camera segue SEMPRE o alvo (nao e opcao)
 				{
 					// Com o arco puxado (FreeCam) a camera centra o alvo a partir da posicao REAL da camera, mais depressa e sem zona morta.
 					// v0.16.3: com o arco (puxado, ou equipado no modo de vista presa) a correcao e sempre suave, nunca o salto do Hard.
@@ -5850,7 +5912,7 @@ namespace
 					const bool snapNow = instBow && (LONG)(s_bowSnapUntil - now) > 0;
 					const float gainC = instBow ? 1.0f : (gentle ? 0.8f : 0.5f);
 					const float camSmooth = instBow ? (snapNow ? 400.0f : 120.0f) : (gentle ? (g_cfg.lockCameraSmooth > 14.0f ? g_cfg.lockCameraSmooth : 14.0f) : (viewCtl ? softSm : g_cfg.lockCameraSmooth));
-					const float dzRad = viewCtl ? softDz : (bowLockCam ? 0.0f : g_cfg.camDeadZoneDeg * kPi / 180.0f);
+					const float dzRad = viewCtl ? softDz : ((bowLockCam || !coeusProfile) ? 0.0f : g_cfg.camDeadZoneDeg * kPi / 180.0f);		// v0.28.2: perfil Normal sem zona morta: a mira fica no centro do alvo
 					const float camMax = instBow ? 25.0f : (gentle ? maxRad : (viewCtl ? softMax : maxRad));
 					UInt8 * cs = ThirdPersonStatePtr();
 					if(cs)
