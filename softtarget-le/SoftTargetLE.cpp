@@ -36,7 +36,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.27.2 (perfil automatico le o Coeus.ini; SoftTarget so no FreeCam; filtro escadas/borda)"
+#define PLUGIN_VERSION_STR	"0.28.0 (otimizacao: desempenho automatico, threads ociosas calmas, anel de borda em cache, Coeus.ini so ao mudar)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -208,6 +208,7 @@ namespace
 		float	envWalkDist;		// distancia de deteccao a andar
 		float	envSprintDist;		// distancia de deteccao a correr
 		// ---- v0.22.0
+		int		envPerfAuto;	// v0.28.0: 1 = o modo de desempenho baixa sozinho se o FPS cair (o nivel escolhido e o maximo)
 		int		envPerf;			// 0 = leve (PC fraco, por omissao), 1 = normal, 2 = potente: ritmo dos sensores
 		int		envDemand;			// 1 = so corre os sensores que as animacoes (OAR) usam de facto
 		float	envHoldMs;			// tempo que o valor mais alto do obstaculo se mantem (ms)
@@ -369,6 +370,7 @@ namespace
 		{ "JumpObstacleMin",		'f', &g_cfg.jumpObstacleMin,	44.0f },
 		{ "EnvWalkDistance",		'f', &g_cfg.envWalkDist,		230.0f },
 		{ "EnvPerformance",			'i', &g_cfg.envPerf,			2.0f },
+		{ "EnvPerfAuto",				'i', &g_cfg.envPerfAuto,		1.0f },
 		{ "EnvDemandScan",			'i', &g_cfg.envDemand,			1.0f },
 		{ "EnvHoldMs",				'f', &g_cfg.envHoldMs,			300.0f },
 		{ "ObstacleJumpMinDistance",'f', &g_cfg.obsMinDist,			120.0f },
@@ -729,11 +731,19 @@ namespace
 	CoeusCfg g_coeusCfg = { 1, 0, 1, 1 };
 	DWORD g_coeusCfgTick = 0;
 	char g_coeusIni[MAX_PATH] = { 0 };
+	FILETIME g_coeusIniStamp = { 0, 0 };
+	bool g_coeusIniRead = false;
 	void RefreshCoeusCfg()
 	{
 		const DWORD now = GetTickCount();
 		if(g_coeusCfgTick && (DWORD)(now - g_coeusCfgTick) < 1000) return;
 		g_coeusCfgTick = now ? now : 1;
+		// v0.28.0: so volta a ler o ini se o ficheiro mudou (uma verificacao de data por segundo em vez de 4 leituras)
+		if(g_coeusIni[0] && g_coeusIniRead)
+		{
+			WIN32_FILE_ATTRIBUTE_DATA d;
+			if(GetFileAttributesExA(g_coeusIni, GetFileExInfoStandard, &d) && CompareFileTime(&d.ftLastWriteTime, &g_coeusIniStamp) == 0) return;
+		}
 		if(!g_coeusIni[0])
 		{
 			HMODULE h = GetModuleHandleA("Coeus.dll");
@@ -751,6 +761,11 @@ namespace
 		g_coeusCfg.forceOff = (int)GetPrivateProfileIntA("General", "ForceDisableLM", 0, g_coeusIni);
 		g_coeusCfg.sheathed = (int)GetPrivateProfileIntA("ThirdPerson", "EnableSheathed", 1, g_coeusIni);
 		g_coeusCfg.unsheathed = (int)GetPrivateProfileIntA("ThirdPerson", "EnableUnsheathed", 1, g_coeusIni);
+		{
+			WIN32_FILE_ATTRIBUTE_DATA d;
+			if(GetFileAttributesExA(g_coeusIni, GetFileExInfoStandard, &d)) { g_coeusIniStamp = d.ftLastWriteTime; g_coeusIniRead = true; }
+			else g_coeusIniRead = false;
+		}
 	}
 	bool AutoCoeusNow()
 	{
@@ -1840,8 +1855,33 @@ namespace
 	// v0.23.0: ritmo minimo (ms) das threads rapidas por modo de desempenho (0 leve, 1 normal, 2 potente) e medicao de CPU por thread
 	// v0.23.1: em combate (lock proprio/externo ou sessao de combate ativa) as threads correm sempre ao ritmo maximo (1 ms); o modo so afecta o resto do tempo
 	inline bool PerfCombat() { return g_lockOwn || g_lockActive || g_active; }
-	inline DWORD PerfTurnMin() { if(PerfCombat()) return 1; static const DWORD k[3] = { 4, 2, 1 }; int m = g_cfg.envPerf; return k[m < 0 ? 0 : (m > 2 ? 2 : m)]; }
-	inline DWORD PerfFastMin() { if(PerfCombat()) return 1; static const DWORD k[3] = { 3, 2, 1 }; int m = g_cfg.envPerf; return k[m < 0 ? 0 : (m > 2 ? 2 : m)]; }
+	// v0.28.0: modo efetivo = o escolhido (EnvPerformance, o maximo) ou, com EnvPerfAuto, o que o tempo de frame aguenta:
+	// frame medio > 33 ms (menos de 30 FPS) -> 0 (leve); > 22 ms (menos de 45 FPS) -> no maximo 1. Baixa depois de 1,5 s seguidos, sobe depois de 5 s.
+	volatile LONG g_perfEff = 2;
+	inline int PerfMode() { int m = (int)g_perfEff; return m < 0 ? 0 : (m > 2 ? 2 : m); }
+	void PerfAutoUpdate()
+	{
+		static DWORD s_since = 0; static int s_want = -1;
+		int base = g_cfg.envPerf; if(base < 0) base = 0; if(base > 2) base = 2;
+		int want = base;
+		if(g_cfg.envPerfAuto)
+		{
+			const float f = g_frameMs;
+			if(f > 33.0f) want = 0; else if(f > 22.0f && base > 1) want = 1;
+		}
+		const DWORD now = GetTickCount();
+		if(want == (int)g_perfEff) { s_want = -1; return; }
+		if(!g_cfg.envPerfAuto) { g_perfEff = want; s_want = -1; return; }
+		if(want != s_want) { s_want = want; s_since = now; return; }
+		const DWORD need = want < (int)g_perfEff ? 1500 : 5000;
+		if((DWORD)(now - s_since) >= need || want > base)
+		{
+			_MESSAGE("perf: sensor mode %d -> %d (frame %.1f ms, chosen %d%s)", (int)g_perfEff, want, g_frameMs, base, g_cfg.envPerfAuto ? ", auto" : "");
+			g_perfEff = want; s_want = -1;
+		}
+	}
+	inline DWORD PerfTurnMin() { if(PerfCombat()) return (g_cfg.envPerfAuto && PerfMode() == 0) ? 2 : 1; static const DWORD k[3] = { 4, 2, 1 }; return k[PerfMode()]; }
+	inline DWORD PerfFastMin() { if(PerfCombat()) return (g_cfg.envPerfAuto && PerfMode() == 0) ? 2 : 1; static const DWORD k[3] = { 3, 2, 1 }; return k[PerfMode()]; }
 	enum { kThrTurn, kThrMv, kThrHold, kThrDmk, kThrEnv, kThrJump, kThrN };
 	HANDLE			g_thr[kThrN];
 	const char * const kThrNames[kThrN] = { "turn", "move", "hold", "dmk", "env", "jump" };
@@ -1863,7 +1903,7 @@ namespace
 			n += _snprintf_s(buf + n, sizeof(buf) - n, _TRUNCATE, "%s %.1f%% ", kThrNames[i], pc);
 		}
 		s_last = now;
-		if(sum > 0.05) { ++s_lines; _MESSAGE("perf: CPU of one core in 10 s: %stotal %.1f%% (mode %d)", buf, sum, g_cfg.envPerf); }
+		if(sum > 0.05) { ++s_lines; _MESSAGE("perf: CPU of one core in 10 s: %stotal %.1f%% (mode %d)", buf, sum, PerfMode()); }
 	}
 	DWORD			g_camGuardUntil = 0;
 	int				g_camChkN = 0;
@@ -2314,7 +2354,7 @@ namespace
 	{
 		for(;;)
 		{
-			Sleep((g_mvLearnState || g_mvWant || g_railOn || g_guardMask) ? PerfFastMin() : 10);
+			Sleep((g_mvLearnState || g_mvWant || g_railOn || g_guardMask) ? PerfFastMin() : 16);
 			if(g_mvLearnState == 1 || g_mvLearnState == 2) { MvLearn(GetTickCount()); continue; }
 			if(g_menuGate) { g_mvHaveLast = 0; continue; }		// v0.26.5: nada de escrever o vetor de movimento com um menu aberto
 			const bool railNow = g_railOn && (DWORD)(GetTickCount() - g_railTick) <= 120;
@@ -3183,14 +3223,25 @@ namespace
 			bool ez = false; unsigned gm = 0; float gd[8];
 			for(int k = 0; k < 8; ++k) gd[k] = 999.0f;
 			const float yawb = atan2f(e.fx, e.fy);
+			static float c_x = 0, c_y = 0, c_z = 0, c_yaw = 0, c_gd[8]; static DWORD c_t = 0; static bool c_ez = false; static unsigned c_gm = 0;
 			if(g_cfg.edgeZone && g_es.ok0 && g_es.vertPlayer < 15.0f && !g_envAirState)
 			{
+				// v0.28.0: parado, sem rodar e com o resultado de ha menos de 0,6 s, o anel da o mesmo resultado: reutiliza-o (poupa 8 a 24 raios)
+				if(c_t && (DWORD)(tz - c_t) < 600 && s_spd < 10.0f && fabsf(e.pos.x - c_x) < 2.0f && fabsf(e.pos.y - c_y) < 2.0f && fabsf(e.pos.z - c_z) < 2.0f && fabsf(WrapPi(yawb - c_yaw)) < 0.035f)
+				{
+					ez = c_ez; gm = c_gm; for(int k = 0; k < 8; ++k) gd[k] = c_gd[k];
+				}
+				else
+				{
 				const float R = g_envEdgeZone ? 50.0f : 35.0f;
+				static const float kC[8] = { 1.0f, 0.70710678f, 0.0f, -0.70710678f, -1.0f, -0.70710678f, 0.0f, 0.70710678f };
+				static const float kS[8] = { 0.0f, 0.70710678f, 1.0f, 0.70710678f, 0.0f, -0.70710678f, -1.0f, -0.70710678f };
+				const float s0 = sinf(yawb), c0 = cosf(yawb);
 				float farR = 35.0f + s_spd * 0.30f; if(farR > 150.0f) farR = 150.0f;
 				static const float kD[7] = { 90.0f, 65.0f, 50.0f, 40.0f, 30.0f, 22.0f, 15.0f };
 				for(int k = 0; k < 8; ++k)
 				{
-					const float ya = yawb + (float)k * 0.7853982f, sx = sinf(ya), sy = cosf(ya);
+					const float ya = yawb + (float)k * 0.7853982f, sx = s0 * kC[k] + c0 * kS[k], sy = c0 * kC[k] - s0 * kS[k];
 					const bool lead = s_spd > 60.0f && fabsf(WrapPi(ya - s_mdir)) <= 0.9f;
 					const float Rk = (lead && farR > R) ? farR : R;
 					{
@@ -3229,7 +3280,10 @@ namespace
 					}
 					gd[k] = dist; gm |= 1u << k; ez = true;
 				}
+				c_t = tz; c_x = e.pos.x; c_y = e.pos.y; c_z = e.pos.z; c_yaw = yawb; c_ez = ez; c_gm = gm; for(int k = 0; k < 8; ++k) c_gd[k] = gd[k];
+				}
 			}
+			else c_t = 0;
 			if(ez) { if(!s_ezSince) s_ezSince = tz; s_ezLost = 0; }
 			else { s_ezSince = 0; if(!s_ezLost) s_ezLost = tz; }
 			if(ez && (DWORD)(tz - s_ezSince) >= 150 && !g_envEdgeZone) { g_envEdgeZone = 1; _MESSAGE("env: edge zone ON (drop within 35 units)"); }
@@ -3506,7 +3560,7 @@ namespace
 			g_envGroupNow = 0;
 			if((need & kNeedFwd) && (e.moving || (s_tick & 3) == 0) && (mulF < 2 || (s_tick & 1) == 0)) EnvGroupFwd(player, e, s_refOk);
 			// lento: no maximo um grupo por ciclo, o mais atrasado
-			const DWORD * iv = kInt[g_cfg.envPerf];
+			const DWORD * iv = kInt[PerfMode()];
 			const LONG want[4] = { (LONG)(need & (kNeedGround | kNeedBeam)), (LONG)(need & kNeedWall), (LONG)(need & kNeedFront), (LONG)(need & kNeedLedge) };
 			int pick = -1; DWORD worst = 0;
 			for(int g = 0; g < 4; ++g)
@@ -3584,7 +3638,7 @@ namespace
 			if(!s_last) s_last = tn;
 			if((DWORD)(tn - s_last) >= 10000 && s_lines < 40)
 			{
-				_MESSAGE("env: timing: %d cycles in 10 s, average %.3f ms, worst %.3f ms (mode %d)", s_n, s_sum / (s_n ? s_n : 1), s_max, g_cfg.envPerf);
+				_MESSAGE("env: timing: %d cycles in 10 s, average %.3f ms, worst %.3f ms (mode %d)", s_n, s_sum / (s_n ? s_n : 1), s_max, PerfMode());
 				++s_lines; s_sum = 0.0; s_max = 0.0; s_n = 0; s_last = tn;
 			}
 		}
@@ -3603,7 +3657,9 @@ namespace
 		for(;;)
 		{
 			static const DWORD kTick[3] = { 50, 33, 20 };
-			Sleep(kTick[g_cfg.envPerf]);
+			// v0.28.0: sem jogo carregado, sensores desligados ou em pausa por erro nao ha nada a medir: acorda menos vezes
+			Sleep((g_gameLive && g_cfg.envProbe && !g_envDead) ? kTick[PerfMode()] : 100);
+			PerfAutoUpdate();
 			PerfLog();
 			if(!scanned && g_gameLive) { scanned = true; EnvScanDemand(); }
 			if(g_gameLive) FrameQueue();
@@ -3655,7 +3711,7 @@ namespace
 		int prev = 0; bool latched = false, leap = false; DWORD latchTick = 0;
 		for(;;)
 		{
-			Sleep(30);
+			Sleep(g_envG[kEnvJump] ? 30 : 100);		// v0.28.0: nenhuma animacao usa o salto: acorda menos
 			if(!g_gameLive || g_envDead || !g_envG[kEnvJump]) continue;
 			if(g_cfg.envProbe) CoverTrack(GetTickCount());
 			if(!g_cfg.envJump || !g_cfg.envProbe) { if(latched) { latched = false; EnvSet(kEnvJump, 0.0f); } continue; }
@@ -3783,7 +3839,7 @@ namespace
 	{
 		for(;;)
 		{
-			Sleep(g_fastHold ? PerfFastMin() : 10);
+			Sleep(g_fastHold ? PerfFastMin() : 16);
 			if(!g_fastHold || GetTickCount() - g_fastHoldTick > 120) continue;
 			__try
 			{
