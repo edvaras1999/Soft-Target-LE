@@ -31,12 +31,14 @@
 
 #include <shlobj.h>
 #include <math.h>
+#include <mmsystem.h>
+#pragma comment(lib, "winmm.lib")
 #include <float.h>
 #include <string.h>
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.28.0 (otimizacao: desempenho automatico, threads ociosas calmas, anel de borda em cache, Coeus.ini so ao mudar)"
+#define PLUGIN_VERSION_STR	"0.28.1 (Coeus ao vivo, relogio de alta precisao, camera do lock suave, regra da parede, lock mais proximo, lock sniper)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -208,6 +210,13 @@ namespace
 		float	envWalkDist;		// distancia de deteccao a andar
 		float	envSprintDist;		// distancia de deteccao a correr
 		// ---- v0.22.0
+		int		lockWallRule;	// v0.28.1: 1 = o lock larga o alvo sem linha de visao durante LockWallMs (regra do TDM)
+		int		lockWallMs;
+		int		lockNearest;	// v0.28.1: 1 = o lock muda sempre para o inimigo mais proximo (como o SoftTarget)
+		int		lockSniper;		// v0.28.1: 1 = F sem alvo no alcance prende o que esta sobre a mira, a qualquer distancia
+		float	lockSniperDeg;
+		float	lockSniperMax;
+		int		lockSniperAny;	// 1 = tambem alvos que ainda nao sao hostis (longe, sem combate)
 		int		envPerfAuto;	// v0.28.0: 1 = o modo de desempenho baixa sozinho se o FPS cair (o nivel escolhido e o maximo)
 		int		envPerf;			// 0 = leve (PC fraco, por omissao), 1 = normal, 2 = potente: ritmo dos sensores
 		int		envDemand;			// 1 = so corre os sensores que as animacoes (OAR) usam de facto
@@ -370,6 +379,13 @@ namespace
 		{ "JumpObstacleMin",		'f', &g_cfg.jumpObstacleMin,	44.0f },
 		{ "EnvWalkDistance",		'f', &g_cfg.envWalkDist,		230.0f },
 		{ "EnvPerformance",			'i', &g_cfg.envPerf,			2.0f },
+		{ "LockWallRule",			'i', &g_cfg.lockWallRule,		1.0f },
+		{ "LockWallMs",				'i', &g_cfg.lockWallMs,			2000.0f },
+		{ "LockNearest",			'i', &g_cfg.lockNearest,		0.0f },
+		{ "LockSniper",				'i', &g_cfg.lockSniper,			1.0f },
+		{ "LockSniperDegrees",		'f', &g_cfg.lockSniperDeg,		2.5f },
+		{ "LockSniperMaxDistance",	'f', &g_cfg.lockSniperMax,		8000.0f },
+		{ "LockSniperAny",			'i', &g_cfg.lockSniperAny,		1.0f },
 		{ "EnvPerfAuto",				'i', &g_cfg.envPerfAuto,		1.0f },
 		{ "EnvDemandScan",			'i', &g_cfg.envDemand,			1.0f },
 		{ "EnvHoldMs",				'f', &g_cfg.envHoldMs,			300.0f },
@@ -593,6 +609,12 @@ namespace
 		if(g_cfg.envWalkDist > 600.0f) g_cfg.envWalkDist = 600.0f;
 		if(g_cfg.envSprintDist < 80.0f) g_cfg.envSprintDist = 80.0f;
 		if(g_cfg.envSprintDist > 600.0f) g_cfg.envSprintDist = 600.0f;
+		if(g_cfg.lockWallMs < 0) g_cfg.lockWallMs = 0;
+		if(g_cfg.lockWallMs > 10000) g_cfg.lockWallMs = 10000;
+		if(g_cfg.lockSniperDeg < 0.5f) g_cfg.lockSniperDeg = 0.5f;
+		if(g_cfg.lockSniperDeg > 10.0f) g_cfg.lockSniperDeg = 10.0f;
+		if(g_cfg.lockSniperMax < 1000.0f) g_cfg.lockSniperMax = 1000.0f;
+		if(g_cfg.lockSniperMax > 30000.0f) g_cfg.lockSniperMax = 30000.0f;
 		if(g_cfg.envPerf < 0) g_cfg.envPerf = 0;
 		if(g_cfg.envPerf > 2) g_cfg.envPerf = 2;
 		if(g_cfg.envDemand < 0) g_cfg.envDemand = 0;
@@ -762,6 +784,14 @@ namespace
 		g_coeusCfg.sheathed = (int)GetPrivateProfileIntA("ThirdPerson", "EnableSheathed", 1, g_coeusIni);
 		g_coeusCfg.unsheathed = (int)GetPrivateProfileIntA("ThirdPerson", "EnableUnsheathed", 1, g_coeusIni);
 		{
+			static int s_pl = -1, s_pf = -1, s_ps = -1, s_pu = -1;
+			if(s_pl != g_coeusCfg.lm || s_pf != g_coeusCfg.forceOff || s_ps != g_coeusCfg.sheathed || s_pu != g_coeusCfg.unsheathed)
+			{
+				s_pl = g_coeusCfg.lm; s_pf = g_coeusCfg.forceOff; s_ps = g_coeusCfg.sheathed; s_pu = g_coeusCfg.unsheathed;
+				_MESSAGE("external: Coeus.ini read: LMEnabled=%d ForceDisableLM=%d EnableSheathed=%d EnableUnsheathed=%d (the HOME menu of Coeus only writes the ini after 'Save Coeus settings')", s_pl, s_pf, s_ps, s_pu);
+			}
+		}
+		{
 			WIN32_FILE_ATTRIBUTE_DATA d;
 			if(GetFileAttributesExA(g_coeusIni, GetFileExInfoStandard, &d)) { g_coeusIniStamp = d.ftLastWriteTime; g_coeusIniRead = true; }
 			else g_coeusIniRead = false;
@@ -772,13 +802,16 @@ namespace
 		// sem Coeus.dll = perfil Normal. Com Coeus: so e FreeCam se o Coeus esta ligado no ini e ativo para o estado atual (arma na mao / guardada).
 		if(!g_coeusDirActive && !g_coeusExternal) return false;
 		RefreshCoeusCfg();
-		if(!g_coeusCfg.lm || g_coeusCfg.forceOff) return false;
 		if(g_coeusDirActive)
 		{
+			// v0.28.1: o interruptor geral do Coeus e lido AO VIVO (o menu HOME muda a memoria do Coeus, nao o ini)
 			bool on = true;
 			__try { on = g_coeusDirActive() ? true : false; } __except(EXCEPTION_EXECUTE_HANDLER) { on = true; }
+			static int s_lastOn = -1;
+			if(s_lastOn != (on ? 1 : 0)) { s_lastOn = on ? 1 : 0; _MESSAGE("external: Coeus directional movement is now %s (live)", on ? "ON" : "OFF"); }
 			if(!on) return false;
 		}
+		else if(!g_coeusCfg.lm || g_coeusCfg.forceOff) return false;
 		bool dr = false;
 		__try { PlayerCharacter * p = Engine::Player(); dr = p && p->actorState.IsWeaponDrawn(); } __except(EXCEPTION_EXECUTE_HANDLER) { dr = false; }
 		return dr ? (g_coeusCfg.unsheathed != 0) : (g_coeusCfg.sheathed != 0);
@@ -1379,6 +1412,15 @@ namespace
 	volatile LONG	g_targetHandle = 0;
 
 	// Passo (com sinal) para aproximar 'cur' de 'target', com velocidade maxima e suavizacao.
+	// v0.28.1: relogio de alta precisao (o GetTickCount so avanca de 15,6 em 15,6 ms: com 200 FPS os passos da camera saiam desiguais e a vista saltava)
+	double QpcSec()
+	{
+		static LARGE_INTEGER f = { 0 };
+		LARGE_INTEGER t;
+		if(!f.QuadPart) QueryPerformanceFrequency(&f);
+		QueryPerformanceCounter(&t);
+		return f.QuadPart ? (double)t.QuadPart / (double)f.QuadPart : 0.0;
+	}
 	float StepToward(float cur, float target, bool wrap, float dt, float maxSpeedRad, float smooth)
 	{
 		const float delta = wrap ? WrapPi(target - cur) : (target - cur);
@@ -1750,8 +1792,11 @@ namespace
 		__except(EXCEPTION_EXECUTE_HANDLER) { return NULL; }
 	}
 
+	LONG			g_lockSniper = 0;			// v0.28.1: 1 = lock preso pelo Sniper (limite de distancia proprio)
+	DWORD			g_lockManualUntil = 0;		// v0.28.1: depois de uma troca manual o "mais proximo" espera
 	void LockSetTarget(Actor * a, const char * what, float angleDeg)
 	{
+		g_lockSniper = 0;
 		const DWORD now = GetTickCount();
 		g_lockActor = a;
 		g_lockId = (LONG)a->formID;
@@ -1916,6 +1961,55 @@ namespace
 		return v;
 	}
 
+	// v0.28.1: Lock Sniper - o inimigo sobre a mira a qualquer distancia (ate LockSniperMaxDistance), so quando o lock normal nao achou nada.
+	// Usa a direcao real da camera com uma tolerancia pequena; exige linha de visao; com LockSniperAny aceita tambem quem ainda nao e hostil (longe).
+	Actor * SniperPick(PlayerCharacter * player, float * outAngle)
+	{
+		float o[3], d[3];
+		if(!CameraRay(player, o, d)) return NULL;
+		Actor * list[512];
+		UInt32 hid[64], hh[64];
+		int hc = 0;
+		const int n = GatherActors(player, list, 512, hid, hh, &hc);
+		const NiPoint3 me = Engine::Position(player);
+		const float tol = g_cfg.lockSniperDeg * kPi / 180.0f;
+		Actor * best = NULL; float bestAng = 1e9f, bestDist = 0.0f;
+		for(int i = 0; i < n; ++i)
+		{
+			Actor * a = list[i];
+			if(!a) continue;
+			const NiPoint3 pos = Engine::Position(a);
+			const float dx = pos.x - me.x, dy = pos.y - me.y, dz = pos.z - me.z;
+			const float dist = sqrtf(dx * dx + dy * dy + dz * dz);
+			if(dist > g_cfg.lockSniperMax || dist < 50.0f) continue;
+			const UInt32 life = Engine::LifeState(a);
+			if(life != 0 && !(g_cfg.allowReanimated && life == 4)) continue;
+			if(!a->GetNiNode()) continue;
+			if(g_cfg.lockSniperAny)
+			{
+				if(IsPlayerMount(a, player) || IsTeammateActor(a)) continue;
+			}
+			else if(!LockEligible(a, player, hid, hc)) continue;
+			if(AngleToRay(o, d, pos.x, pos.y, pos.z + 80.0f) > tol + atan2f(150.0f, dist) + 0.05f) continue;
+			float ang = 0.0f, c[3];
+			if(!EvalBody(a, o, d, &ang, c)) continue;
+			if(ang > tol) continue;
+			if(ang < bestAng || (fabsf(ang - bestAng) < 0.0005f && dist < bestDist))
+			{
+				if(LosState(a, true) == 0) continue;
+				bestAng = ang; best = a; bestDist = dist;
+			}
+		}
+		if(best && outAngle) *outAngle = bestAng;
+		return best;
+	}
+
+	Actor * SafeSniperPick(PlayerCharacter * player, float * outAngle)
+	{
+		__try { return SniperPick(player, outAngle); }
+		__except(EXCEPTION_EXECUTE_HANDLER) { return NULL; }
+	}
+
 	// Tecla F (liga/desliga) - chamada pelo recetor de teclas.
 	void LockToggle()
 	{
@@ -1926,8 +2020,24 @@ namespace
 
 		float ang = 0.0f;
 		Actor * a = SafePickTarget(player, 0, 0, &ang);
+		if(!a && g_cfg.lockSniper)
+		{
+			Actor * sn = SafeSniperPick(player, &ang);
+			if(sn)
+			{
+				const NiPoint3 sp = Engine::Position(sn), mp = Engine::Position(player);
+				_MESSAGE("lock: SNIPER - target %08X at %.0f units", (unsigned)sn->formID, sqrtf((sp.x - mp.x) * (sp.x - mp.x) + (sp.y - mp.y) * (sp.y - mp.y) + (sp.z - mp.z) * (sp.z - mp.z)));
+				LockSetTarget(sn, "ON, sniper target", ang * 180.0f / kPi);
+				g_lockSniper = 1;
+				g_lockManualUntil = GetTickCount() + 2500;
+				return;
+			}
+			_MESSAGE("lock: sniper - no target on the crosshair (up to %.0f units, %.1f deg)", g_cfg.lockSniperMax, g_cfg.lockSniperDeg);
+			return;
+		}
 		if(!a) { _MESSAGE("lock: no target near the crosshair (range %.0f, area %.0f deg)", g_cfg.lockRange, g_cfg.lockAcquireDeg); return; }
 		LockSetTarget(a, "ON, target", ang * 180.0f / kPi);
+		g_lockManualUntil = GetTickCount() + 1500;
 	}
 
 	// Tecla M3 (troca de alvo): o corpo mais perto do centro do ecra, sem contar o atual.
@@ -1940,6 +2050,7 @@ namespace
 		Actor * a = SafePickTarget(player, 0, (UInt32)g_lockId, &ang);
 		if(!a) { _MESSAGE("lock: no other target near the crosshair"); return; }
 		LockSetTarget(a, "switched to", ang * 180.0f / kPi);
+		g_lockManualUntil = GetTickCount() + 2500;		// v0.28.1: o "mais proximo" nao desfaz uma troca manual
 	}
 
 	void LockLoseOrNext(PlayerCharacter * player, const char * why)
@@ -4148,7 +4259,56 @@ namespace
 		const NiPoint3 me = Engine::Position(player);
 		const float ex = pos.x - me.x, ey = pos.y - me.y, ez = pos.z - me.z;
 		const float dist3 = sqrtf(ex * ex + ey * ey + ez * ez);
-		if(dist3 > g_cfg.lockRange * 1.25f) { LockOff("target too far"); return; }
+		if(dist3 > (g_lockSniper ? g_cfg.lockSniperMax * 1.1f : g_cfg.lockRange * 1.25f)) { LockOff("target too far"); return; }
+
+		// v0.28.1: regra da parede (TDM): sem linha de visao durante LockWallMs seguidos o lock larga (qualquer instante com visao zera a contagem).
+		if(g_cfg.lockWallRule && g_cfg.requireLos)
+		{
+			static DWORD s_wallT = 0, s_wallSince = 0; static UInt32 s_wallId = 0;
+			if(s_wallId != a->formID) { s_wallId = a->formID; s_wallSince = 0; }
+			if((LONG)(now - s_wallT) >= 100)
+			{
+				s_wallT = now;
+				LosState(a, false);						// atualiza a cache (a thread do jogo refaz o teste a cada ~400 ms)
+				int raw = -1;
+				for(int i = 0; i < 64; ++i) if(g_losCache[i].id == a->formID) { raw = g_losCache[i].res; break; }
+				if(raw == 0)
+				{
+					if(!s_wallSince) s_wallSince = now ? now : 1;
+					else if((LONG)(now - s_wallSince) >= g_cfg.lockWallMs)
+					{
+						s_wallSince = 0;
+						_MESSAGE("lock: target %08X without line of sight for %d ms", (unsigned)a->formID, g_cfg.lockWallMs);
+						LockLoseOrNext(player, "target behind a wall");
+						return;
+					}
+				}
+				else if(raw == 1) s_wallSince = 0;
+			}
+		}
+
+		// v0.28.1: LockNearest - o lock muda sempre para o inimigo mais proximo (com a margem do SoftTarget para nao oscilar); nunca logo depois de uma troca manual
+		if(g_cfg.lockNearest && !g_lockSniper && (LONG)(now - g_lockManualUntil) >= 0)
+		{
+			static DWORD s_nearT = 0;
+			if((LONG)(now - s_nearT) >= 300)
+			{
+				s_nearT = now;
+				Actor * nb = SafePickTarget(player, 1, (UInt32)g_lockId, NULL);
+				if(nb)
+				{
+					const NiPoint3 np = Engine::Position(nb);
+					const float nx2 = np.x - me.x, ny2 = np.y - me.y, nz2 = np.z - me.z;
+					const float nd = sqrtf(nx2 * nx2 + ny2 * ny2 + nz2 * nz2);
+					if(nd < dist3 * (1.0f - g_cfg.switchMargin / 100.0f))
+					{
+						_MESSAGE("lock: a nearer enemy appeared (%.0f vs %.0f)", nd, dist3);
+						LockSetTarget(nb, "nearest", -1.0f);
+						return;
+					}
+				}
+			}
+		}
 
 		// 2) corpo do alvo e visibilidade (a cada 60 ms)
 		if((LONG)(now - g_lastNodes) >= 60)
@@ -5235,7 +5395,7 @@ namespace
 
 	DWORD WINAPI TurnThread(LPVOID)
 	{
-		DWORD last = GetTickCount();
+		double lastQ = QpcSec();
 		int   phase = 0;					// 0 = parado, 1 = a seguir o alvo, 2 = a regressar (rumo e/ou inclinacao)
 		float homeYaw = 0.0f, homePitch = 0.0f;
 		DWORD returnStart = 0, lastYield = 0, lastRetarget = 0, noTargetSince = 0;
@@ -5249,8 +5409,10 @@ namespace
 		{
 			Sleep((g_active || g_lockOwn || g_fastHold) ? (DWORD)(g_cfg.updateMs > (int)PerfTurnMin() ? g_cfg.updateMs : (int)PerfTurnMin()) : 12);
 			const DWORD now = GetTickCount();
-			float dt = (now - last) / 1000.0f;
-			last = now;
+			const double nowQ = QpcSec();
+			float dt = (float)(nowQ - lastQ);
+			lastQ = nowQ;
+			if(dt < 0.0f) dt = 0.0f;
 			if(dt > 0.1f) dt = 0.1f;
 			if(g_gameLive) FrameQueue();
 
@@ -5526,7 +5688,7 @@ namespace
 				static bool s_prevFP = false; static DWORD s_levelUntil = 0;
 				if(s_prevFP && !firstPerson) s_levelUntil = GetTickCount() + 350;
 				s_prevFP = firstPerson;
-				if(g_cfg.levelPosture && !firstPerson && !g_lockOwn && !(RangedHeld(player) || g_assist != 0) && (LONG)(s_levelUntil - GetTickCount()) > 0 && fabsf(rot.x) > 0.01f)
+				if(g_cfg.levelPosture && coeusProfile && !firstPerson && !g_lockOwn && !(RangedHeld(player) || g_assist != 0) && (LONG)(s_levelUntil - GetTickCount()) > 0 && fabsf(rot.x) > 0.01f)
 					rot.x += StepToward(rot.x, 0.0f, false, dt, maxRad, 12.0f);
 			}
 			// Inclinar o corpo (bracos): pela opcao de mira vertical, ou com o lock-on proprio a prever um disparo / em primeira pessoa.
@@ -5707,12 +5869,13 @@ namespace
 								float o2[3], d2[3];
 								if(CameraRay(player, o2, d2))
 								{
-									static float s_ray0 = 1000.0f; static DWORD s_t0 = 0;
+									static float s_ray0 = 1000.0f; static DWORD s_t0 = 0; static double s_q0 = 0.0;
 									const float rayYaw = atan2f(d2[0], d2[1]);
 									if(fabsf(WrapPi(rayYaw - s_ray0)) < 0.00002f && (DWORD)(now - s_t0) < 100) camHold = true;
 									else
 									{
-										dtc = (float)(DWORD)(now - s_t0) * 0.001f; if(dtc < 0.001f) dtc = 0.001f; if(dtc > 0.05f) dtc = 0.05f;
+										{ const double q = QpcSec(); dtc = s_q0 > 0.0 ? (float)(q - s_q0) : 0.016f; s_q0 = q; }
+										if(dtc < 0.001f) dtc = 0.001f; if(dtc > 0.05f) dtc = 0.05f;
 										s_ray0 = rayYaw; s_t0 = now;
 										g_ctrErrYaw = WrapPi(atan2f(g_aimX - o2[0], g_aimY - o2[1]) - rayYaw);
 										wantYaw = WrapPi(cy + gainC * WrapPi(atan2f(g_aimX - o2[0], g_aimY - o2[1]) - rayYaw));
@@ -5722,10 +5885,12 @@ namespace
 							wantYaw = WrapPi(wantYaw - g_cfg.aimOffX * kPi / 180.0f);		// alvo a direita do centro = camera um pouco mais a esquerda
 							{
 								// Zona morta: erros pequenos nao mexem a camera (os golpes do alvo nao a abanam); fora dela segue sem salto.
+								// v0.28.1: zona morta SUAVE (sem degrau): erro pequeno quase nao mexe, erro grande segue inteiro (a - dz) - sem para-arranca
 								const float dz = dzRad;
 								const float dl = WrapPi(wantYaw - cy);
-								if(fabsf(dl) <= dz) wantYaw = cy;
-								else wantYaw = WrapPi(cy + dl - (dl > 0.0f ? dz : -dz));
+								const float al = fabsf(dl);
+								const float effl = dz > 0.0f ? (al * al / (al + dz)) : al;
+								wantYaw = WrapPi(cy + (dl > 0.0f ? effl : -effl));
 							}
 							if(!camHold)
 							{
@@ -6226,6 +6391,7 @@ namespace
 
 			case SKSEMessagingInterface::kMessage_InputLoaded:
 			{
+				timeBeginPeriod(1);		// v0.28.1: Sleep(1) das threads a ~1 ms em vez de ~15 ms
 				InputEventDispatcher * dispatcher = *g_inputEventDispatcher;
 				if(!dispatcher) { _MESSAGE("input dispatcher not available - the mod will not work"); break; }
 				dispatcher->AddEventSink(&g_sink);
