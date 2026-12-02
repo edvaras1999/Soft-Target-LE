@@ -2099,6 +2099,7 @@ namespace
 
 	// v0.28.4: puxao do rato. A thread do input acumula o movimento dos ultimos 150 ms; ao passar a "forca" pedida (e so depois de o rato abrandar
 	// desde o ultimo puxao) pede a troca de alvo na direcao do puxao (1 esquerda, 2 direita, 3 cima, 4 baixo). A procura corre na thread do lock.
+	volatile LONG	g_flickReq = 0;
 	void FlickFeed(int mx, int my, DWORD now)
 	{
 		static DWORD ft[16]; static int fx[16], fy[16]; static int fh = 0; static bool armed = true; static DWORD cool = 0;
@@ -2199,7 +2200,6 @@ namespace
 	}
 
 	// Tecla M3 (troca de alvo): o corpo mais perto do centro do ecra, sem contar o atual.
-	volatile LONG	g_flickReq = 0;
 	void FlickSwitch(PlayerCharacter * player, int dir, const NiPoint3 & me);
 	void LockSwitch()
 	{
