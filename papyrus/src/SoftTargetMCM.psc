@@ -18,11 +18,12 @@ string[] oinfo
 int ocount
 int npos		; position in the page (to keep the two columns aligned)
 int sFlag		; OPTION_FLAG_DISABLED while the mod is off
+bool needRefresh		; rebuild the first page once right after the menu opens
 bool[] bopen		; which blocks are open (saved with the game)
 int lang		; 0 = English, 1 = Portugues
 
 int Function GetVersion()
-	return 23
+	return 24
 EndFunction
 
 Function InitBlocks()
@@ -69,6 +70,7 @@ Event OnVersionUpdate(int a_version)
 EndEvent
 
 Event OnConfigOpen()
+	needRefresh = true
 	if !bopen
 		InitBlocks()
 	endIf
@@ -347,6 +349,10 @@ Event OnPageReset(string a_page)
 	else
 		PageEnv()
 	endIf
+	if needRefresh
+		needRefresh = false
+		ForcePageReset()
+	endIf
 EndEvent
 
 string Function ProfileName(int v)
@@ -459,7 +465,9 @@ Function PageLock()
 	AddSliderRow("LockAcquireDegrees", T("Aim area", "Área da mira"), 5.0, 90.0, 1.0, 30.0, 1.0, 0, "{0} deg", T("How far from the crosshair, in degrees, any part of the enemy's body (head, legs, wings, tail) may be and still be locked. The one closest to the crosshair wins.", "A que distância da mira, em graus, qualquer parte do corpo do inimigo (cabeça, pernas, asas, cauda) pode estar para ser presa. Ganha a que estiver mais perto da mira."))
 	AddToggleRow("LockHostileOnly", T("Only enemies", "Só inimigos"), 1.0, T("If off, any living creature or person can be locked (for example animals when hunting).", "Se desligado, qualquer criatura ou pessoa viva pode ser presa (por exemplo animais na caça)."))
 	AddToggleRow("LockAutoNext", T("Next enemy when target dies", "Próximo inimigo quando o alvo morre"), 1.0, T("When the target dies the lock goes to the nearest enemy instead of turning off.", "Quando o alvo morre o lock passa para o inimigo mais próximo em vez de desligar."))
-	AddToggleRow("LockNearest", T("Always switch to the nearest enemy", "Mudar sempre para o inimigo mais próximo"), 0.0, T("On: the lock moves by itself to the nearest enemy (like SoftTarget), not only when the target dies. It keeps a margin to avoid flicker and waits 2.5 s after a manual switch. Works in both profiles. Off: it stays on the target until it dies.", "Ligado: o lock passa sozinho para o inimigo mais próximo (como o SoftTarget), não só quando o alvo morre. Mantém uma margem para não oscilar e espera 2,5 s depois de uma troca manual. Vale nos dois perfis. Desligado: fica no alvo até morrer."))
+	AddToggleRow("LockFlick", T("Switch target with a mouse flick", "Trocar de alvo com um puxão do rato"), 1.0, T("On: a hard flick of the mouse to one side switches the lock to the nearest other enemy in that direction (left, right, up or down). Slow or small movements never switch. Never picks targets behind you. Off: only the switch key changes target.", "Ligado: um puxão forte do rato para um lado muda o lock para o inimigo mais próximo nessa direção (esquerda, direita, cima ou baixo). Movimentos lentos ou pequenos nunca trocam. Nunca escolhe alvos às suas costas. Desligado: só a tecla de trocar muda de alvo."))
+	AddSliderRow("LockFlickForce", T("Flick strength", "Força do puxão"), 40, 1500, 10, 160, 1.0, 1, "{0}", T("How far and fast the mouse must move (counts in 150 ms) to count as a flick. Higher = harder flick needed. Raise it if the lock switches by accident, lower it if it never switches.", "Quanto e quão depressa o rato tem de andar (contagens em 150 ms) para contar como puxão. Mais alto = puxão mais forte. Sobe se o lock trocar sem querer, desce se nunca trocar."))
+	AddSliderRow("LockFlickPauseMs", T("Pause between switches", "Pausa entre trocas"), 100, 3000, 50, 500, 1.0, 1, "{0} ms", T("Minimum time between two flick switches. The mouse also has to slow down before the next flick.", "Tempo mínimo entre duas trocas por puxão. O rato também tem de abrandar antes do puxão seguinte."))
 	AddToggleRow("LockWallRule", T("Release the target behind a wall", "Largar o alvo atrás de parede"), 1.0, T("On: if the target has no line of sight for the time below, the lock lets go (or goes to the nearest enemy if auto-next is on). TDM rule. Needs the line-of-sight check on.", "Ligado: se o alvo ficar sem linha de visão durante o tempo abaixo, o lock larga (ou passa ao inimigo mais próximo se o auto-next estiver ligado). Regra do TDM. Precisa do teste de linha de visão ligado."))
 	AddSliderRow("LockWallMs", T("Time without line of sight", "Tempo sem linha de visão"), 0, 10000, 100, 2000, 1.0, 1, "{0} ms", T("0 = release at once (TDM instant mode). TDM default: 2000.", "0 = larga logo (modo instantâneo do TDM). Padrão do TDM: 2000."))
 	endIf
