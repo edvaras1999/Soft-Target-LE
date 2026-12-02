@@ -465,7 +465,7 @@ Function PageLock()
 	endIf
 	if Blk(8, T("Lock Sniper (far targets)", "Lock Sniper (alvos longe)"))
 	AddToggleRow("LockSniper", T("Lock Sniper", "Lock Sniper"), 1.0, T("On: if the lock key finds nothing in the normal range, it locks the enemy under the crosshair at any distance (up to the limit below). The normal lock range does not change.", "Ligado: se a tecla do lock não achar nada no alcance normal, prende o inimigo que estiver sobre a mira a qualquer distância (até ao limite abaixo). O alcance normal do lock não muda."))
-	AddSliderRow("LockSniperDegrees", T("Sniper: aim tolerance", "Sniper: tolerância da mira"), 0.5, 15, 0.5, 6, 1.0, 0, "{1} deg", T("How close to the screen centre the target body must be.", "Quão perto do centro do ecrã o corpo do alvo tem de estar. O sniper segue as regras do lock (por exemplo "só alvos hostis")."))
+	AddSliderRow("LockSniperDegrees", T("Sniper: aim tolerance", "Sniper: tolerância da mira"), 0.5, 15, 0.5, 6, 1.0, 0, "{1} deg", T("How close to the screen centre the target body must be.", "Quão perto do centro do ecrã o corpo do alvo tem de estar. O sniper segue as regras do lock (por exemplo, só alvos hostis)."))
 	AddSliderRow("LockSniperMaxDistance", T("Sniper: maximum distance", "Sniper: distância máxima"), 1000, 30000, 500, 8000, 1.0, 0, "{0}", T("Farthest target the sniper lock can take; also the limit before it lets go. 70 is about 1 meter.", "Alvo mais longe que o lock sniper pode prender; também o limite antes de largar. 70 é cerca de 1 metro."))
 	endIf
 	if ProfFree()
