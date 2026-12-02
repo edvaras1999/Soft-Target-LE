@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.28.2 (perfil Normal fixo: camera segue o alvo sempre e sem inclinacao vertical; sniper ve alvos de celulas vizinhas)"
+#define PLUGIN_VERSION_STR	"0.28.3 (parede por raio proprio, sniper segue o lock, camera Normal como o arco do FreeCam)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -216,7 +216,6 @@ namespace
 		int		lockSniper;		// v0.28.1: 1 = F sem alvo no alcance prende o que esta sobre a mira, a qualquer distancia
 		float	lockSniperDeg;
 		float	lockSniperMax;
-		int		lockSniperAny;	// 1 = tambem alvos que ainda nao sao hostis (longe, sem combate)
 		int		envPerfAuto;	// v0.28.0: 1 = o modo de desempenho baixa sozinho se o FPS cair (o nivel escolhido e o maximo)
 		int		envPerf;			// 0 = leve (PC fraco, por omissao), 1 = normal, 2 = potente: ritmo dos sensores
 		int		envDemand;			// 1 = so corre os sensores que as animacoes (OAR) usam de facto
@@ -383,9 +382,8 @@ namespace
 		{ "LockWallMs",				'i', &g_cfg.lockWallMs,			2000.0f },
 		{ "LockNearest",			'i', &g_cfg.lockNearest,		0.0f },
 		{ "LockSniper",				'i', &g_cfg.lockSniper,			1.0f },
-		{ "LockSniperDegrees",		'f', &g_cfg.lockSniperDeg,		2.5f },
+		{ "LockSniperDegrees",		'f', &g_cfg.lockSniperDeg,		6.0f },
 		{ "LockSniperMaxDistance",	'f', &g_cfg.lockSniperMax,		8000.0f },
-		{ "LockSniperAny",			'i', &g_cfg.lockSniperAny,		1.0f },
 		{ "EnvPerfAuto",				'i', &g_cfg.envPerfAuto,		1.0f },
 		{ "EnvDemandScan",			'i', &g_cfg.envDemand,			1.0f },
 		{ "EnvHoldMs",				'f', &g_cfg.envHoldMs,			300.0f },
@@ -612,7 +610,7 @@ namespace
 		if(g_cfg.lockWallMs < 0) g_cfg.lockWallMs = 0;
 		if(g_cfg.lockWallMs > 10000) g_cfg.lockWallMs = 10000;
 		if(g_cfg.lockSniperDeg < 0.5f) g_cfg.lockSniperDeg = 0.5f;
-		if(g_cfg.lockSniperDeg > 10.0f) g_cfg.lockSniperDeg = 10.0f;
+		if(g_cfg.lockSniperDeg > 15.0f) g_cfg.lockSniperDeg = 15.0f;
 		if(g_cfg.lockSniperMax < 1000.0f) g_cfg.lockSniperMax = 1000.0f;
 		if(g_cfg.lockSniperMax > 30000.0f) g_cfg.lockSniperMax = 30000.0f;
 		if(g_cfg.envPerf < 0) g_cfg.envPerf = 0;
@@ -1094,9 +1092,50 @@ namespace
 	DWORD			g_drawTraceUntil = 0;				// diagnostico: regista o erro de mira logo apos o inicio da puxada
 	typedef bool (__cdecl * HasLosFn)(Actor * viewer, TESObjectREFR * target, bool * result);
 
+	struct EnvRay { bool hit; float dist; float nx, ny, nz; UInt32 layer; const void * root; };
+	bool EnvCast(PlayerCharacter * player, float sx, float sy, float sz, float dx, float dy, float dz, float len, UInt32 castLayer, EnvRay * out);
+
+	// v0.28.3: linha de visao por raio de colisao PROPRIO (olho do jogador -> peito do alvo). A rotina do jogo (HasLOS) nunca deu "bloqueado"
+	// nos registos, mesmo atras de paredes. Conta so cenario (estatico, animado, arvores, adereco, terreno, chao); ignora personagens e objetos soltos.
+	// Devolve 1 visivel, 0 bloqueado, -1 nao foi possivel (usa-se entao a rotina do jogo).
+	int LosRay(Actor * a)
+	{
+		int r = -1;
+		__try
+		{
+			PlayerCharacter * p = Engine::Player();
+			if(p && a)
+			{
+				const NiPoint3 me = Engine::Position(p), tp = Engine::Position(a);
+				float sx = me.x, sy = me.y, sz = me.z + 140.0f;
+				const float tx = tp.x, ty = tp.y, tz = tp.z + 100.0f;
+				float dx = tx - sx, dy = ty - sy, dz = tz - sz;
+				const float len = sqrtf(dx * dx + dy * dy + dz * dz);
+				if(len < 150.0f) return 1;
+				dx /= len; dy /= len; dz /= len;
+				float done = 0.0f; bool ok = true, blocked = false;
+				for(int k = 0; k < 4 && ok && !blocked; ++k)
+				{
+					const float rem = len - 60.0f - done;
+					if(rem < 20.0f) break;
+					EnvRay er;
+					if(!EnvCast(p, sx + dx * done, sy + dy * done, sz + dz * done, dx, dy, dz, rem, 3, &er)) { ok = false; break; }
+					if(!er.hit) break;
+					const UInt32 L = er.layer;
+					if(L == 1 || L == 2 || L == 9 || L == 10 || L == 13 || L == 17) blocked = true;
+					else done += er.dist + 12.0f;
+				}
+				if(ok) r = blocked ? 0 : 1;
+			}
+		}
+		__except(EXCEPTION_EXECUTE_HANDLER) { r = -1; }
+		return r;
+	}
+
 	int LosDirect(Actor * a)
 	{
 		int r = -1;
+		{ const int own = LosRay(a); if(own >= 0) return own; }
 		__try
 		{
 			PlayerCharacter * p = Engine::Player();
@@ -2010,7 +2049,7 @@ namespace
 	}
 
 	// v0.28.1: Lock Sniper - o inimigo sobre a mira a qualquer distancia (ate LockSniperMaxDistance), so quando o lock normal nao achou nada.
-	// Usa a direcao real da camera com uma tolerancia pequena; exige linha de visao; com LockSniperAny aceita tambem quem ainda nao e hostil (longe).
+	// Usa a direcao real da camera com uma tolerancia pequena; exige linha de visao; as mesmas regras do lock (LockHostileOnly).
 	Actor * SniperPick(PlayerCharacter * player, float * outAngle)
 	{
 		float o[3], d[3];
@@ -2037,11 +2076,7 @@ namespace
 			const UInt32 life = Engine::LifeState(a);
 			if(life != 0 && !(g_cfg.allowReanimated && life == 4)) { ++rejLife; continue; }
 			if(!a->GetNiNode()) { ++rejNoBody; continue; }
-			if(g_cfg.lockSniperAny)
-			{
-				if(IsPlayerMount(a, player) || IsTeammateActor(a)) { ++rejRole; continue; }
-			}
-			else if(!LockEligible(a, player, hid, hc)) { ++rejElig; continue; }
+			if(!LockEligible(a, player, hid, hc)) { ++rejElig; continue; }		// v0.28.3: o sniper segue as regras do lock (LockHostileOnly etc.)
 			const float pre = AngleToRay(o, d, pos.x, pos.y, pos.z + 80.0f);
 			if(pre < nearAng) { nearAng = pre; nearDist = dist; nearId = a->formID; }
 			if(pre > tol + atan2f(150.0f, dist) + 0.05f) { ++rejAng; continue; }
@@ -2890,7 +2925,7 @@ namespace
 		if(g) *(volatile float *)((UInt8 *)g + 0x20) = v;
 	}
 
-	struct EnvRay { bool hit; float dist; float nx, ny, nz; UInt32 layer; const void * root; };
+	// (EnvRay e EnvCast declarados mais acima, antes da linha de visao)
 
 	typedef void * (__fastcall * _EnvCellWorld)(void * cell);
 	typedef bool (__thiscall * _EnvPick)(void * world, void * pick);
@@ -5760,7 +5795,7 @@ namespace
 			// v0.28.2: no perfil Normal NAO ha inclinacao vertical automatica (nem magias, nem lock sempre, nem 1a pessoa); fica so a do arco com o lock e a do disparo previsto
 			const bool useTilt = g_hasPitch && (coeusProfile
 				? (((g_cfg.verticalMode & 1) && rangedNow) || (g_lockOwn && (g_assist || firstPerson)) || bowReady3 || tiltAlways3)
-				: (bowReady3 || (g_lockOwn && g_assist && RangedHeld(player))));
+				: (bowReady3 || (g_lockOwn && firstPerson) || (g_lockOwn && g_assist && RangedHeld(player))));
 
 				// v0.24.0: no cavalo o lock prende a camera (e com ela a mira e o disparo) ao alvo; ao largar o lock a camera volta ao modo de antes.
 				{
@@ -5897,12 +5932,13 @@ namespace
 				// Lock-on proprio: a camera acompanha o alvo (SO no perfil normal; no FreeCam a camera e sempre do rato).
 				//  - camera presa ao corpo (0xB4 = 0): escreve-se o angulo da propria camera;
 				//  - camera de deslocamento (0xB4 = 1, TDM): o deslocamento caminha para (alvo - corpo).
-				const bool bowLockCam = coeusProfile && g_cfg.bowLockCamera && BowAiming(player);
-				if(g_lockOwn && (!coeusProfile || bowLockCam || viewCtl))		// v0.28.2: no perfil Normal a camera segue SEMPRE o alvo (nao e opcao)
+				const bool bowLockCam = (coeusProfile ? g_cfg.bowLockCamera != 0 : true) && BowAiming(player);		// v0.28.3: no perfil Normal o arco puxado usa sempre a camera do arco (a do FreeCam)
+				const bool normalLock = !coeusProfile && g_lockOwn && !firstPerson;
+				if(g_lockOwn && (coeusProfile ? (bowLockCam || viewCtl) : !firstPerson))		// v0.28.3: em 1a pessoa nao se escreve na camera de 3a (deixa trocar de vista)		// v0.28.2: no perfil Normal a camera segue SEMPRE o alvo (nao e opcao)
 				{
 					// Com o arco puxado (FreeCam) a camera centra o alvo a partir da posicao REAL da camera, mais depressa e sem zona morta.
 					// v0.16.3: com o arco (puxado, ou equipado no modo de vista presa) a correcao e sempre suave, nunca o salto do Hard.
-					const bool gentle = bowLockCam || (viewCtl && softBow);
+					const bool gentle = bowLockCam || (viewCtl && softBow) || normalLock;		// v0.28.3: Normal = mesmo seguimento previsto/suave do arco (sem tremer)
 					// v0.25.0: com o arco puxado a camera segue o alvo SEM atraso (so assim a previsao da flecha acerta alvos em movimento);
 					// nos primeiros 200 ms depois de puxar ha um "encaixe" imediato no alvo (em vez de a camera o alcancar aos poucos).
 					static DWORD s_bowSnapUntil = 0; static bool s_bowPrev = false;
