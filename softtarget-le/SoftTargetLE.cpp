@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.28.4 (camera Normal dura com correcao de paralaxe, sniper pela lista de atores do motor, troca de alvo por puxao do rato)"
+#define PLUGIN_VERSION_STR	"0.28.5 (Normal: corpo para o alvo e camera livre; execucoes sem giro de camera; troca por puxao)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -738,6 +738,7 @@ namespace
 	bool			g_lockKeyState = false;
 	DWORD			g_lockNoEnemySince = 0;
 	volatile LONG	g_lockActive = 0;
+	volatile LONG	g_lockCamFreeze = 0;		// v0.28.5: 1 = alvo a morrer / execucao em curso: o lock nao escreve na camera nem no corpo
 	volatile LONG	g_lockOwn = 0;			// 1 = o lock-on PROPRIO do mod esta ligado
 	// Com lock-on ativo o SoftTarget fica em pausa (modos 0 e 2); o modo 1 so vira o corpo.
 	bool LockPauses() { return g_lockActive && (g_cfg.lockOnMode == 0 || g_cfg.lockOnMode == 2); }
@@ -1905,6 +1906,12 @@ namespace
 
 	// v0.18.0: o motor controla o jogador (cenas, pacotes de script, mobilia...): o mod nao escreve rotacao nem camera.
 	// Mapeamento exacto do LE 1.9.32 (o mesmo que o TDM/Coeus usam): jogador+0x726 bit 0x08, ou controlador de movimento (+0xD0) com o byte +0xE9 a zero.
+	// Execucao (killmove): bit 0x4000 de flags2 do Actor (offset 0x138, como o Coeus usa IsInKillMove).
+	bool InKillMove(Actor * a)
+	{
+		__try { return a && ((*(const UInt32 *)((const UInt8 *)a + 0x138)) & 0x4000) != 0; }
+		__except(EXCEPTION_EXECUTE_HANDLER) { return false; }
+	}
 	bool PlayerAIDriven()
 	{
 		bool r = false;
@@ -4413,7 +4420,16 @@ namespace
 		}
 		// v0.18.1: em bleedout / caido (estados 7 e 8) o alvo mantem-se: ainda esta vivo e pode levantar-se.
 		// v0.27.1: o lock so larga com o alvo MORTO (2) ou reciclado (5). A morrer (1: execucoes), caido, inconsciente, reanimar... mantem-se.
-		if(life == 2 || life == 5) { LockLoseOrNext(player, "target died"); return; }
+		// v0.28.5: execucao ou alvo a morrer: o lock FICA no alvo (nao troca nem larga antes de a execucao acabar) mas nao mexe na camera nem no corpo;
+		// so quando o alvo esta morto E o jogador ja saiu da animacao se larga / passa ao proximo.
+		{
+			const bool kmP = InKillMove(player), kmA = InKillMove(a);
+			g_lockCamFreeze = (kmP || kmA || life == 1) ? 1 : 0;
+			static bool s_kmPrev = false;
+			if((g_lockCamFreeze != 0) != s_kmPrev) { s_kmPrev = (g_lockCamFreeze != 0); _MESSAGE("lock: %s (player killmove %d, target killmove %d, life %u)", s_kmPrev ? "execution/dying: camera and body left to the game" : "execution/dying over: the lock goes on", (int)kmP, (int)kmA, (unsigned)life); }
+			if(life == 2 || life == 5) { if(kmP) { g_active = 0; return; } LockLoseOrNext(player, "target died"); return; }
+			if(g_lockCamFreeze) { g_active = 0; return; }
+		}
 
 		const NiPoint3 pos = Engine::Position(a);
 		const NiPoint3 me = Engine::Position(player);
@@ -4569,27 +4585,7 @@ namespace
 		float up = atan2f(az - (me.z + g_cfg.playerAimHeight), hd > 1.0f ? hd : 1.0f);
 		if(up >  limitRad) up =  limitRad;
 		if(up < -limitRad) up = -limitRad;
-		float tYaw = atan2f(hx, hy);
-		// v0.28.4: perfil Normal - a camera de ombro (AIM FIX) fica ao lado do corpo e acompanha a guinada dele; apontar o corpo ao alvo deixava o alvo
-		// fora do centro por atan(desvio/distancia). A camera olha em linha reta: o alvo so fica no centro se o desvio lateral da camera for compensado.
-		if(!InCoeusProfile() && !IsFirstPerson())
-		{
-			UInt8 * pcs = ThirdPersonStatePtr(); PlayerCamera * pcam = PlayerCamera::GetSingleton();
-			if(pcs && pcam && pcam->cameraNode && hd > 60.0f)
-			{
-				const float cyw = *(float *)(pcs + 0x5C);
-				const NiPoint3 cpos = pcam->cameraNode->m_worldTransform.pos;
-				float Lc = (cpos.x - me.x) * cosf(cyw) - (cpos.y - me.y) * sinf(cyw);
-				if(Lc > 200.0f) Lc = 200.0f; if(Lc < -200.0f) Lc = -200.0f;
-				static float s_L = 0.0f; static bool s_Lh = false;
-				if(!s_Lh) { s_L = Lc; s_Lh = true; } else s_L += (Lc - s_L) * 0.2f;
-				float sr = s_L / hd; if(sr > 0.8f) sr = 0.8f; if(sr < -0.8f) sr = -0.8f;
-				tYaw = WrapPi(tYaw - asinf(sr));
-				static DWORD s_pl = 0; static int s_pn = 0;
-				if((DWORD)(now - s_pl) > 700 && s_pn < 60) { s_pl = now; ++s_pn; _MESSAGE("normalcam: camera lateral offset %.1f, distance %.0f -> yaw correction %.2f deg | camera yaw %.2f, body yaw %.2f", s_L, hd, asinf(sr) * 57.2958f, cyw * 57.2958f, Engine::Rotation(player).z * 57.2958f); }
-			}
-		}
-		g_targetYaw = tYaw;
+		g_targetYaw = atan2f(hx, hy);		// v0.28.5: o corpo vira SEMPRE para o alvo; no perfil Normal a camera e que leva os desvios (rotacao livre)
 		g_targetPitchUp = up;
 		g_hasPitch = 1;
 		g_lastTargetId = a->formID;
@@ -5894,6 +5890,46 @@ namespace
 					}
 				}
 
+				// v0.28.5: perfil Normal - com o lock ligado a camera passa ao modo de rotacao livre (o mesmo mecanismo do FreeCam e do cavalo: camera = corpo + deslocamento).
+				// O corpo vira para o alvo (arma, golpes e flechas certos) e a camera, independente, centra o alvo na mira vanilla com o desvio do AIM FIX e o ajuste de mira.
+				// Ao largar o lock (ou execucao / 1a pessoa) a camera fica onde esta e o modo normal volta, sem salto.
+				{
+					static bool s_nOn = false; static UInt8 * s_nCs = NULL;
+					UInt8 * ncs = ThirdPersonStatePtr();
+					const bool wantN = !coeusProfile && g_lockOwn && !g_lockCamFreeze && !firstPerson && ncs;
+					if(wantN)
+					{
+						if(s_nOn && !*(ncs + 0xB4)) s_nOn = false;		// o jogo repos o modo: voltar a ligar
+						if(!s_nOn && !*(ncs + 0xB4))
+						{
+							*(float *)(ncs + 0xAC) = WrapPi(*(float *)(ncs + 0x5C) - rot.z);		// a camera nao salta
+							*(float *)(ncs + 0xB0) = 0.0f;
+							*(ncs + 0xB4) = 1;
+							s_nOn = true; s_nCs = ncs;
+							_MESSAGE("normal camera: free rotation ON for the lock (camera offset %.1f deg)", *(float *)(ncs + 0xAC) * 57.2958f);
+						}
+					}
+					else if(s_nOn)
+					{
+						UInt8 * rs = ncs ? ncs : s_nCs;
+						if(rs)
+						{
+							const float cyw = WrapPi(rot.z + *(float *)(rs + 0xAC));
+							float o[3], d[3];
+							if(ncs && CameraRay(player, o, d))
+							{
+								const float hr = sqrtf(d[0] * d[0] + d[1] * d[1]);
+								const float cp = -atan2f(d[2], hr > 0.0001f ? hr : 0.0001f);
+								*(float *)(rs + 0x54) = cp; *(float *)(rs + 0x58) = cp;
+							}
+							*(float *)(rs + 0x5C) = cyw; *(float *)(rs + 0x60) = cyw;
+							*(float *)(rs + 0xAC) = 0.0f; *(float *)(rs + 0xB0) = 0.0f; *(rs + 0xB4) = 0;
+						}
+						s_nOn = false;
+						_MESSAGE("normal camera: free rotation OFF (camera kept where it was)");
+					}
+				}
+
 			__try { BeamSteerTick(player, dt, now); }
 			__except(EXCEPTION_EXECUTE_HANDLER) { }
 			if(g_active && !suppress && !sprintHold)
@@ -6004,7 +6040,7 @@ namespace
 				//  - camera presa ao corpo (0xB4 = 0): escreve-se o angulo da propria camera;
 				//  - camera de deslocamento (0xB4 = 1, TDM): o deslocamento caminha para (alvo - corpo).
 				const bool bowLockCam = coeusProfile && g_cfg.bowLockCamera && BowAiming(player);
-				if(g_lockOwn && (coeusProfile ? (bowLockCam || viewCtl) : !firstPerson))		// v0.28.3: em 1a pessoa nao se escreve na camera de 3a (deixa trocar de vista)		// v0.28.2: no perfil Normal a camera segue SEMPRE o alvo (nao e opcao)
+				if(g_lockOwn && !g_lockCamFreeze && (coeusProfile ? (bowLockCam || viewCtl) : !firstPerson))		// v0.28.3: em 1a pessoa nao se escreve na camera de 3a (deixa trocar de vista)		// v0.28.2: no perfil Normal a camera segue SEMPRE o alvo (nao e opcao)
 				{
 					// Com o arco puxado (FreeCam) a camera centra o alvo a partir da posicao REAL da camera, mais depressa e sem zona morta.
 					// v0.16.3: com o arco (puxado, ou equipado no modo de vista presa) a correcao e sempre suave, nunca o salto do Hard.
@@ -6072,7 +6108,7 @@ namespace
 							float * off = (float *)(cs + 0xAC);
 							float want = WrapPi(g_targetYaw - rot.z);
 							const float dzO = viewCtl ? softDz : dzRad;
-							if(gentle)
+							if(gentle || !coeusProfile)
 							{
 								// v0.16.4: a camera e corrigida pelo ANGULO PREVISTO NO MUNDO. A cada leitura nova da camera guarda-se (direcao, corpo, deslocamento);
 								// entre leituras a direcao prevista = leitura + (o que o corpo girou) + (o que o deslocamento mudou). Assim o corpo a girar
@@ -6089,8 +6125,9 @@ namespace
 									const float predicted = WrapPi(s_r0 + WrapPi(rot.z - s_rot0) + WrapPi(*off - s_off0));
 									const float err = WrapPi(atan2f(g_aimX - o3[0], g_aimY - o3[1]) - predicted);
 									g_ctrErrYaw = err;
-									if(fabsf(err) <= dzO) want = *off;
-									else want = WrapPi(*off + err - (err > 0.0f ? dzO : -dzO));
+									const float errW = !coeusProfile ? WrapPi(err - g_cfg.aimOffX * kPi / 180.0f) : err;		// v0.28.5: ajuste de mira so no Normal
+									if(fabsf(errW) <= dzO) want = *off;
+									else want = WrapPi(*off + errW - (errW > 0.0f ? dzO : -dzO));
 								}
 								else want = *off;
 								DeferF(off, WrapPi(*off + StepToward(*off, want, true, dt, camMax, camSmooth)));
@@ -6102,7 +6139,7 @@ namespace
 						}
 
 						float o[3], dd[3];
-						if(g_cfg.lockFreePitch && g_cfg.lockCameraPitch && *(cs + 0xB4))
+						if((g_cfg.lockFreePitch || !coeusProfile) && g_cfg.lockCameraPitch && *(cs + 0xB4))
 						{
 							// v0.24.0: camera livre: a inclinacao vertical e o deslocamento 0xB0, nao 0x54.
 							FreeCamPitchStep(cs, player, dt, camMax, camSmooth, dzRad);
