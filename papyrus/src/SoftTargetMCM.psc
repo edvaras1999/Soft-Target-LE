@@ -71,6 +71,7 @@ EndEvent
 
 Event OnConfigOpen()
 	needRefresh = true
+	RegisterForSingleUpdate(0.5)
 	if !bopen
 		InitBlocks()
 	endIf
@@ -349,6 +350,10 @@ Event OnPageReset(string a_page)
 	else
 		PageEnv()
 	endIf
+EndEvent
+
+; the first page is built while the menu is still opening and SkyUI ignores it: rebuild it once the menu is ready
+Event OnUpdate()
 	if needRefresh
 		needRefresh = false
 		ForcePageReset()

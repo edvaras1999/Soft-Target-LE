@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.28.7 (Normal: camera suave, rato preso ao lock, troca por puxao afinada; parede so com cenario)"
+#define PLUGIN_VERSION_STR	"0.28.8 (sensores com histerese; registos so com Verbose; diagnostico de zoom/vista com o lock)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -106,7 +106,6 @@ namespace
 		int		lockLoseSightMs;// tempo sem ver o alvo ate o lock-on largar
 		float	lockLoseAngleDeg;// angulo a partir do qual o alvo conta como fora da vista
 		int		lockAutoNext;	// 1 = quando o alvo morre, passa para o inimigo mais proximo
-		int		lockCameraFollow;// 1 = (perfil normal) a camera acompanha o alvo
 		int		lockCameraPitch;// 1 = a camera tambem sobe/desce para o alvo
 		float	lockCameraSmooth;// velocidade da camera a seguir o alvo (maior = mais rapido)
 		int		predictEnabled;	// 1 = previsao do disparo com o lock-on ativo
@@ -289,7 +288,6 @@ namespace
 		{ "LockLoseSightMs",		'i', &g_cfg.lockLoseSightMs,	3000.0f },
 		{ "LockLoseAngleDegrees",	'f', &g_cfg.lockLoseAngleDeg,	95.0f },
 		{ "LockAutoNext",			'i', &g_cfg.lockAutoNext,		1.0f },
-		{ "LockCameraFollow",		'i', &g_cfg.lockCameraFollow,	0.0f },
 		{ "LockCameraPitch",		'i', &g_cfg.lockCameraPitch,	1.0f },
 		{ "LockCameraSmooth",		'f', &g_cfg.lockCameraSmooth,	5.0f },
 		{ "PredictEnabled",			'i', &g_cfg.predictEnabled,		1.0f },
@@ -1960,7 +1958,7 @@ namespace
 	inline int PerfMode() { int m = (int)g_perfEff; return m < 0 ? 0 : (m > 2 ? 2 : m); }
 	void PerfAutoUpdate()
 	{
-		static DWORD s_since = 0; static int s_want = -1;
+		static DWORD s_since = 0, s_holdUntil = 0; static int s_want = -1;
 		int base = g_cfg.envPerf; if(base < 0) base = 0; if(base > 2) base = 2;
 		int want = base;
 		if(g_cfg.envPerfAuto)
@@ -1972,9 +1970,12 @@ namespace
 		if(want == (int)g_perfEff) { s_want = -1; return; }
 		if(!g_cfg.envPerfAuto) { g_perfEff = want; s_want = -1; return; }
 		if(want != s_want) { s_want = want; s_since = now; return; }
-		const DWORD need = want < (int)g_perfEff ? 1500 : 5000;
-		if((DWORD)(now - s_since) >= need || want > base)
+		const bool down = want < (int)g_perfEff;
+		if(!down && (LONG)(s_holdUntil - now) > 0) return;					// v0.28.8: depois de baixar, o modo fica 30 s antes de poder subir (evita o vai-e-vem 0-2-0)
+		const DWORD need = down ? 1500 : 8000;
+		if((DWORD)(now - s_since) >= need)
 		{
+			if(down) s_holdUntil = now + 30000;
 			_MESSAGE("perf: sensor mode %d -> %d (frame %.1f ms, chosen %d%s)", (int)g_perfEff, want, g_frameMs, base, g_cfg.envPerfAuto ? ", auto" : "");
 			g_perfEff = want; s_want = -1;
 		}
@@ -2106,6 +2107,7 @@ namespace
 
 	// v0.28.4: puxao do rato. A thread do input acumula o movimento dos ultimos 150 ms; ao passar a "forca" pedida (e so depois de o rato abrandar
 	// desde o ultimo puxao) pede a troca de alvo na direcao do puxao (1 esquerda, 2 direita, 3 cima, 4 baixo). A procura corre na thread do lock.
+	volatile DWORD	g_camWriteTick = 0;
 	volatile LONG	g_flickReq = 0;
 	void FlickFeed(int mx, int my, DWORD now)
 	{
@@ -3892,7 +3894,7 @@ namespace
 			if(changed && g_envLogN < 500)
 			{
 				++g_envLogN;
-				_MESSAGE("env: type %.0f obstacle %.0f (raw %.0f) | front %.0f player %.0f slope %.0f macro %.0f | walls F/FL/FR/L/R %.0f/%.0f/%.0f/%.0f/%.0f (types L/R %.0f/%.0f) | ledge %.0f at %.0f | beam %d | cliff %.0f depth %.0f | knee/waist/head %.0f/%.0f/%.0f (layers %u/%u/%u)",
+				if(g_cfg.verbose) _MESSAGE("env: type %.0f obstacle %.0f (raw %.0f) | front %.0f player %.0f slope %.0f macro %.0f | walls F/FL/FR/L/R %.0f/%.0f/%.0f/%.0f/%.0f (types L/R %.0f/%.0f) | ledge %.0f at %.0f | beam %d | cliff %.0f depth %.0f | knee/waist/head %.0f/%.0f/%.0f (layers %u/%u/%u)",
 						 g_es.obsType, g_es.heldH, g_es.obsRaw, g_es.vertFront, g_es.vertPlayer, g_es.slope, g_es.macro, g_es.wall[0], g_es.wall[1], g_es.wall[2], g_es.wall[3], g_es.wall[4], g_es.wtype[3], g_es.wtype[4],
 						 g_es.ledgeH, g_es.ledgeD, (int)g_envOnBeam, (float)g_dbgCliff, (float)g_dbgDepth, g_es.fd[0], g_es.fd[1], g_es.fd[2], (unsigned)g_es.fl[0], (unsigned)g_es.fl[1], (unsigned)g_es.fl[2]);
 			}
@@ -4275,7 +4277,7 @@ namespace
 				// v0.25.0: com o arco puxado regista os campos da camera de 3a pessoa (0x3C..0x6C, 0xAC, 0xB0) e a distancia real:
 				// mostra qual campo se mexe quando a camera "se afasta" ao puxar o arco.
 				static DWORD s_zl = 0; static int s_zn = 0;
-				if(cs && s_zn < 150 && BowAiming(player) && (DWORD)(now - s_zl) >= 150)
+				if(g_cfg.verbose && cs && s_zn < 150 && BowAiming(player) && (DWORD)(now - s_zl) >= 150)
 				{
 					s_zl = now; ++s_zn;
 					PlayerCamera * zc = PlayerCamera::GetSingleton();
@@ -4291,7 +4293,7 @@ namespace
 							 *(float *)(cs + 0xAC), *(float *)(cs + 0xB0), (int)*(cs + 0xB4));
 				}
 			}
-			if((DWORD)(now - s_t0) < 3000 && (DWORD)(now - s_last) >= 100 && s_logs < 300)
+			if(g_cfg.verbose && (DWORD)(now - s_t0) < 3000 && (DWORD)(now - s_last) >= 100 && s_logs < 300)
 			{
 				s_last = now; ++s_logs;
 				PlayerCamera * cam = PlayerCamera::GetSingleton();
@@ -4606,7 +4608,7 @@ namespace
 				tYaw = WrapPi(tYaw - s_corr);
 				const float s_L = Lc;
 				static DWORD s_pl = 0; static int s_pn = 0;
-				if((DWORD)(now - s_pl) > 700 && s_pn < 60) { s_pl = now; ++s_pn; _MESSAGE("normalcam: camera lateral offset %.1f, distance %.0f -> yaw correction %.2f deg | camera yaw %.2f, body yaw %.2f", s_L, hd, s_corr * 57.2958f, cyw * 57.2958f, Engine::Rotation(player).z * 57.2958f); }
+				if(g_cfg.verbose && (DWORD)(now - s_pl) > 700 && s_pn < 60) { s_pl = now; ++s_pn; _MESSAGE("normalcam: camera lateral offset %.1f, distance %.0f -> yaw correction %.2f deg | camera yaw %.2f, body yaw %.2f", s_L, hd, s_corr * 57.2958f, cyw * 57.2958f, Engine::Rotation(player).z * 57.2958f); }
 			}
 		}
 		g_targetYaw = tYaw;
@@ -6026,6 +6028,7 @@ namespace
 				const bool bowLockCam = coeusProfile && g_cfg.bowLockCamera && BowAiming(player);
 				if(g_lockOwn && !g_lockCamFreeze && (coeusProfile ? (bowLockCam || viewCtl) : !firstPerson))		// v0.28.3: em 1a pessoa nao se escreve na camera de 3a (deixa trocar de vista)		// v0.28.2: no perfil Normal a camera segue SEMPRE o alvo (nao e opcao)
 				{
+					g_camWriteTick = now;
 					// Com o arco puxado (FreeCam) a camera centra o alvo a partir da posicao REAL da camera, mais depressa e sem zona morta.
 					// v0.16.3: com o arco (puxado, ou equipado no modo de vista presa) a correcao e sempre suave, nunca o salto do Hard.
 					const bool gentle = bowLockCam || (viewCtl && softBow);
@@ -6436,6 +6439,17 @@ namespace
 				if(g_cfg.probe && pressedNow)
 					_MESSAGE("probe-key: device=%u code=%u control=%s", (unsigned)e->deviceType, (unsigned)button->keyMask, (control && control->data) ? control->data : "-");
 
+		// v0.28.8 diagnostico: roda do rato / tecla de vista com o lock ligado (para saber de que lado vem o bloqueio de zoom e de 1a pessoa)
+				if(pressedNow && g_lockOwn)
+				{
+					static int s_pi = 0; const char * cn = (control && control->data) ? control->data : "-";
+					const bool wheel = e->deviceType == kDeviceType_Mouse && (button->keyMask == 8 || button->keyMask == 9);
+					if((wheel || strstr(cn, "POV") || strstr(cn, "Toggle")) && s_pi < 60)
+					{
+						++s_pi; PlayerCamera * pc = PlayerCamera::GetSingleton();
+						_MESSAGE("view-input: %s (code %u) | camera state %u | mod wrote camera %lu ms ago | freeze %d | menu %d", cn, (unsigned)button->keyMask, (pc && pc->cameraState) ? (unsigned)pc->cameraState->stateId : 0xFFFFu, (unsigned long)(GetTickCount() - g_camWriteTick), (int)g_lockCamFreeze, (int)MenuBlocksInput());
+					}
+				}
 				// Lock-on proprio: tecla de ligar/desligar e de trocar de alvo (so fora de menus).
 				if(pressedNow && g_cfg.lockEnabled && !MenuBlocksInput())
 				{
