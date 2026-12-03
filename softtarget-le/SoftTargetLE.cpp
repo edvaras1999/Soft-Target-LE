@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.28.8 (sensores com histerese; registos so com Verbose; diagnostico de zoom/vista com o lock)"
+#define PLUGIN_VERSION_STR	"0.28.9 (viga/borda: leitura do chao a velocidade maxima sem depender do fps; leitura imediata ao saltar)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -2947,6 +2947,7 @@ namespace
 	volatile LONG	g_envQueued = 0;
 	volatile DWORD	g_envRetryAt = 0, g_envLastFail = 0;	// v0.26.0: os sensores religam-se sozinhos depois de um erro (nunca ficam desligados para sempre)
 	volatile LONG	g_envFailN = 0, g_envGroupNow = -1, g_envAirState = 0;
+	volatile LONG	g_envKick = 0, g_envCritical = 0;		// v0.28.9: salto premido (ler o chao ja) / andar, ar, viga ou borda (chao e viga sempre a ~33 ms)
 	volatile float	g_envFallDist = 0.0f;
 	DWORD			g_exCode = 0; void * g_exAddr = NULL;
 	static int EnvFilter(DWORD code, EXCEPTION_POINTERS * ep) { g_exCode = code; g_exAddr = ep && ep->ExceptionRecord ? ep->ExceptionRecord->ExceptionAddress : NULL; return EXCEPTION_EXECUTE_HANDLER; }
@@ -3181,7 +3182,7 @@ namespace
 			char full[MAX_PATH];
 			_snprintf_s(full, sizeof(full), _TRUNCATE, "%s\\%s", dir, fd.cFileName);
 			if(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) EnvScanDir(full, mask, hits, files, depth + 1);
-			else if(!_stricmp(fd.cFileName, "config.json")) { ++*files; EnvScanFile(full, mask, hits); }
+			else if(!_stricmp(fd.cFileName, "config.json")) { ++*files; EnvScanFile(full, mask, hits); Sleep(1); }		// v0.28.9: em fatias, nao ocupa um nucleo no arranque
 		} while(FindNextFileA(h, &fd));
 		FindClose(h);
 	}
@@ -3834,8 +3835,12 @@ namespace
 			const float fmx = g_frameMs;
 			const DWORD mulF = fmx > 33.0f ? (DWORD)(fmx / 33.0f > 4.0f ? 4.0f : fmx / 33.0f) : 1;
 			const DWORD mul = (g_envIdle ? 2 : 1) * (mulF < 1 ? 1 : mulF);
-			if((g_envOnBeam || g_envEdgeZone || (g_cfg.edgeGuard && g_moveHeld)) && (g_envNeed & (kNeedGround | kNeedBeam)) && (int)(s_next[0] - now) > 80) s_next[0] = now + 80;	// v0.26.2: em viga/borda o chao le-se a cada ~80 ms
+			// v0.28.9: andar, estar no ar, numa viga ou numa borda = chao e viga a ~33 ms, sempre, sem depender do fps nem do modo de poupanca
+			const bool crit = (g_envOnBeam || g_envEdgeZone || g_envAirState || g_moveHeld) && (g_envNeed & (kNeedGround | kNeedBeam));
+			g_envCritical = crit ? 1 : 0;
+			if(crit && (int)(s_next[0] - now) > 33) s_next[0] = now + 33;
 			if(g_envAirState && (g_envNeed & (kNeedGround | kNeedBeam))) s_next[0] = now;		// no ar o chao le-se a cada ciclo (altura da queda)
+			if(InterlockedExchange(&g_envKick, 0) && (g_envNeed & (kNeedGround | kNeedBeam))) s_next[0] = now;		// salto premido: leitura imediata do chao
 			const LONG need = g_envNeed;
 			++s_tick;
 			// rapido: so em movimento, ou de 4 em 4 ciclos parado
@@ -3861,6 +3866,7 @@ namespace
 					const bool nearW = g_es.wall[0] <= 120.0f || g_es.wall[1] <= 120.0f || g_es.wall[2] <= 120.0f || g_es.wall[3] <= 120.0f || g_es.wall[4] <= 120.0f;
 					if((!e.moving || nearW) && ivp > 100) ivp = 100;
 				}
+				if(pick == 0 && g_envCritical) { ivp = 33; mm = 1; }
 				s_next[pick] = now + ivp * mm;
 				g_envGroupNow = 1 + pick;
 				if(pick == 0) EnvGroupGround(player, e);
@@ -3940,7 +3946,7 @@ namespace
 		{
 			static const DWORD kTick[3] = { 50, 33, 20 };
 			// v0.28.0: sem jogo carregado, sensores desligados ou em pausa por erro nao ha nada a medir: acorda menos vezes
-			Sleep((g_gameLive && g_cfg.envProbe && !g_envDead) ? kTick[PerfMode()] : 100);
+			Sleep((g_gameLive && g_cfg.envProbe && !g_envDead) ? kTick[g_envCritical ? 2 : PerfMode()] : 100);
 			PerfAutoUpdate();
 			PerfLog();
 			if(!scanned && g_gameLive) { scanned = true; EnvScanDemand(); }
@@ -6520,6 +6526,7 @@ namespace
 				else if(*control == strings->strafeRight)	g_kRight = held;
 				g_moveHeld = (g_kFwd || g_kBack || g_kLeft || g_kRight) ? 1 : 0;
 				// v0.26.1: BeamWalkLeap liga logo ao premir o salto em cima da viga / na zona de borda (antes de o jogo mudar de estado)
+				if(held && *control == strings->jump) InterlockedExchange(&g_envKick, 1);
 				if(held && *control == strings->jump) g_guardRel = GetTickCount() + 1500;		// v0.26.4: saltar solta o EdgeGuard
 				if(held && *control == strings->jump)
 				{
