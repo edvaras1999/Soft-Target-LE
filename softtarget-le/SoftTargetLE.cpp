@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.28.6 (Normal: paralaxe pelo desvio exato da camera; execucoes sem giro de camera)"
+#define PLUGIN_VERSION_STR	"0.28.7 (Normal: camera suave, rato preso ao lock, troca por puxao afinada; parede so com cenario)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -383,7 +383,7 @@ namespace
 		{ "LockWallRule",			'i', &g_cfg.lockWallRule,		1.0f },
 		{ "LockWallMs",				'i', &g_cfg.lockWallMs,			2000.0f },
 		{ "LockFlick",			'i', &g_cfg.lockFlick,			1.0f },
-		{ "LockFlickForce",		'i', &g_cfg.lockFlickForce,		160.0f },
+		{ "LockFlickForce",		'i', &g_cfg.lockFlickForce,		90.0f },
 		{ "LockFlickPauseMs",		'i', &g_cfg.lockFlickMs,			500.0f },
 		{ "LockSniper",				'i', &g_cfg.lockSniper,			1.0f },
 		{ "LockSniperDegrees",		'f', &g_cfg.lockSniperDeg,		6.0f },
@@ -1131,7 +1131,7 @@ namespace
 					if(!EnvCast(p, sx + dx * done, sy + dy * done, sz + dz * done, dx, dy, dz, rem, 3, &er)) { ok = false; break; }
 					if(!er.hit) break;
 					const UInt32 L = er.layer;
-					if(L == 1 || L == 2 || L == 9 || L == 10 || L == 13 || L == 17) blocked = true;
+					if(L == 1 || L == 2 || L == 13 || L == 17) blocked = true;		// v0.28.7: so cenario (paredes, edificios, terreno); arvores e adereços nao
 					else done += er.dist + 12.0f;
 				}
 				if(ok) r = blocked ? 0 : 1;
@@ -2123,6 +2123,7 @@ namespace
 		else if(ax >= g_cfg.lockFlickForce) dir = (sx < 0) ? 1 : 2;
 		else return;
 		armed = false; cool = now + (DWORD)g_cfg.lockFlickMs;
+		{ static int s_fl = 0; if(s_fl < 60) { ++s_fl; _MESSAGE("flick: strength %d (threshold %d) dx %d dy %d -> dir %d", mag, g_cfg.lockFlickForce, sx, sy, dir); } }
 		InterlockedExchange(&g_flickReq, dir);
 	}
 
@@ -2158,7 +2159,7 @@ namespace
 				if(dir == 1 || dir == 2)
 				{
 					if(dir == 2 ? !(dy > 0.02f) : !(dy < -0.02f)) continue;
-					if(fabsf(dy) > 1.22f) continue;							// ate ~70 graus
+					if(fabsf(dy) > 1.48f) continue;							// ate ~85 graus
 					score = fabsf(dy) + 0.3f * fabsf(dp);
 				}
 				else
@@ -2170,6 +2171,7 @@ namespace
 				if(score < bestScore) { if(LosState(a, false) == 0) continue; bestScore = score; best = a; }
 			}
 			static const char * const nm[5] = { "", "left", "right", "up", "down" };
+			{ static int s_fc = 0; if(s_fc < 60) { ++s_fc; _MESSAGE("flick: %d actors looked at, range %.0f", n, range); } }
 			if(best) { _MESSAGE("lock: mouse flick %s - switching to %08X", nm[dir], (unsigned)best->formID); LockSetTarget(best, "flick", -1.0f); g_lockManualUntil = GetTickCount() + 1000; }
 			else { static int s_n = 0; if(s_n < 20) { ++s_n; _MESSAGE("lock: mouse flick %s - no other target in that direction", nm[dir]); } }
 		}
@@ -4438,7 +4440,7 @@ namespace
 		if(dist3 > (g_lockSniper ? g_cfg.lockSniperMax * 1.1f : g_cfg.lockRange * 1.25f)) { LockOff("target too far"); return; }
 
 		// v0.28.1: regra da parede (TDM): sem linha de visao durante LockWallMs seguidos o lock larga (qualquer instante com visao zera a contagem).
-		if(g_cfg.lockWallRule && g_cfg.requireLos)
+		if(g_cfg.lockWallRule && g_cfg.requireLos && !g_lockSniper)
 		{
 			static DWORD s_wallT = 0, s_wallSince = 0; static UInt32 s_wallId = 0;
 			if(s_wallId != a->formID) { s_wallId = a->formID; s_wallSince = 0; }
@@ -4599,10 +4601,12 @@ namespace
 				if(!(Lc == Lc) || Lc > 200.0f) Lc = 200.0f; if(Lc < -200.0f) Lc = -200.0f;
 				float sr = Lc / hd; if(sr > 0.8f) sr = 0.8f; if(sr < -0.8f) sr = -0.8f;
 				float fade = (hd - 80.0f) / 160.0f; if(fade < 0.0f) fade = 0.0f; if(fade > 1.0f) fade = 1.0f;		// muito perto a correcao desaparece suavemente (sem saltos)
-				tYaw = WrapPi(tYaw - asinf(sr) * fade);
+				static float s_corr = 0.0f; static DWORD s_ct = 0;
+				{ const float cdt = s_ct ? (float)(DWORD)(now - s_ct) * 0.001f : 0.0f; s_ct = now; s_corr = (cdt > 0.0f && cdt < 0.5f) ? s_corr + (asinf(sr) * fade - s_corr) * (1.0f - expf(-cdt / 0.04f)) : asinf(sr) * fade; }
+				tYaw = WrapPi(tYaw - s_corr);
 				const float s_L = Lc;
 				static DWORD s_pl = 0; static int s_pn = 0;
-				if((DWORD)(now - s_pl) > 700 && s_pn < 60) { s_pl = now; ++s_pn; _MESSAGE("normalcam: camera lateral offset %.1f, distance %.0f -> yaw correction %.2f deg | camera yaw %.2f, body yaw %.2f", s_L, hd, asinf(sr) * fade * 57.2958f, cyw * 57.2958f, Engine::Rotation(player).z * 57.2958f); }
+				if((DWORD)(now - s_pl) > 700 && s_pn < 60) { s_pl = now; ++s_pn; _MESSAGE("normalcam: camera lateral offset %.1f, distance %.0f -> yaw correction %.2f deg | camera yaw %.2f, body yaw %.2f", s_L, hd, s_corr * 57.2958f, cyw * 57.2958f, Engine::Rotation(player).z * 57.2958f); }
 			}
 		}
 		g_targetYaw = tYaw;
@@ -6033,7 +6037,7 @@ namespace
 					s_bowPrev = instBow;
 					const bool snapNow = instBow && (LONG)(s_bowSnapUntil - now) > 0;
 					const float gainC = !coeusProfile ? 1.0f : (instBow ? 1.0f : (gentle ? 0.8f : 0.5f));		// v0.28.4: Normal = modo duro: correcao total, sem suavizacao
-					const float camSmooth = !coeusProfile ? 0.0f : instBow ? (snapNow ? 400.0f : 120.0f) : (gentle ? (g_cfg.lockCameraSmooth > 14.0f ? g_cfg.lockCameraSmooth : 14.0f) : (viewCtl ? softSm : g_cfg.lockCameraSmooth));
+					const float camSmooth = !coeusProfile ? 30.0f : instBow ? (snapNow ? 400.0f : 120.0f) : (gentle ? (g_cfg.lockCameraSmooth > 14.0f ? g_cfg.lockCameraSmooth : 14.0f) : (viewCtl ? softSm : g_cfg.lockCameraSmooth));
 					const float dzRad = viewCtl ? softDz : ((bowLockCam || !coeusProfile) ? 0.0f : g_cfg.camDeadZoneDeg * kPi / 180.0f);		// v0.28.2: perfil Normal sem zona morta: a mira fica no centro do alvo
 					const float camMax = !coeusProfile ? 50.0f : instBow ? 25.0f : (gentle ? maxRad : (viewCtl ? softMax : maxRad));
 					UInt8 * cs = ThirdPersonStatePtr();
@@ -6409,6 +6413,12 @@ namespace
 					{
 						g_mouseTick = GetTickCount();
 						FlickFeed((int)mx, (int)my, g_mouseTick);
+						// v0.28.7: perfil Normal com o lock proprio: o rato so serve para o puxao (a vista e do lock); descartar o movimento acaba a luta com a camera.
+						if(g_lockOwn && !InCoeusProfile() && !MenuBlocksInput())
+						{
+							*(SInt32 *)((UInt8 *)e + 0x18) = 0; *(SInt32 *)((UInt8 *)e + 0x1C) = 0;
+							static int s_mb = 0; if(s_mb < 3) { ++s_mb; _MESSAGE("mouse: movement used only for the lock flick (x=%d y=%d discarded)", (int)mx, (int)my); }
+						}
 						InterlockedExchangeAdd(&g_dmkMx, mx); InterlockedExchangeAdd(&g_dmkMy, my);
 					}
 					continue;
