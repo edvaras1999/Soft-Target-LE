@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.28.9 (viga/borda: leitura do chao a velocidade maxima sem depender do fps; leitura imediata ao saltar)"
+#define PLUGIN_VERSION_STR	"0.28.10 (sensores: automatico desligado por omissao, modo potente fixo; menu mostra 0/1/2 so sem automatico)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -386,7 +386,7 @@ namespace
 		{ "LockSniper",				'i', &g_cfg.lockSniper,			1.0f },
 		{ "LockSniperDegrees",		'f', &g_cfg.lockSniperDeg,		6.0f },
 		{ "LockSniperMaxDistance",	'f', &g_cfg.lockSniperMax,		8000.0f },
-		{ "EnvPerfAuto",				'i', &g_cfg.envPerfAuto,		1.0f },
+		{ "EnvPerfAuto",				'i', &g_cfg.envPerfAuto,		0.0f },
 		{ "EnvDemandScan",			'i', &g_cfg.envDemand,			1.0f },
 		{ "EnvHoldMs",				'f', &g_cfg.envHoldMs,			300.0f },
 		{ "ObstacleJumpMinDistance",'f', &g_cfg.obsMinDist,			120.0f },

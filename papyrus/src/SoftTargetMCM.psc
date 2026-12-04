@@ -574,8 +574,10 @@ EndFunction
 Function PageEnv()
 	if Blk(22, T("Environment sensors (RaySense style)", "Sensores do ambiente (estilo RaySense)"))
 	AddToggleRow("EnvProbe", T("Environment sensors", "Sensores do ambiente"), 1.0, T("Reads obstacles, walls, ledges, slope and beams around you and publishes them to SoftTargetEnv.esp for the jump / cover / beam animation packs. Off = nothing is read and those packs do nothing.", "Lê obstáculos, paredes, saliências, inclinação e vigas à tua volta e publica-os no SoftTargetEnv.esp para os pacotes de animação de salto, cobertura e viga. Desligado = nada é lido e esses pacotes não fazem nada."))
+	AddToggleRow("EnvPerfAuto", T("Automatic performance", "Desempenho automático"), 0.0, T("On: if the frame time rises (under 45 FPS the sensors drop to at most mode 1, under 30 FPS to mode 0) they read less often by themselves and go back when the FPS recovers. They never turn off. Off: always the mode chosen above.", "Ligado: se o tempo de frame subir (abaixo de 45 FPS os sensores passam a no máximo o modo 1, abaixo de 30 FPS o modo 0) leem menos vezes sozinhos e voltam quando o FPS recupera. Nunca desligam. Desligado: fica sempre no modo escolhido acima."))
+	if !SoftTargetNative.GetBool("EnvPerfAuto")
 	AddSliderRow("EnvPerformance", T("Sensor mode (0 light, 1 normal, 2 powerful)", "Modo dos sensores (0 leve, 1 normal, 2 potente)"), 0.0, 2.0, 1.0, 2.0, 1.0, 1, "{0}", T("How often the sensors read. Light is for weak PCs. In combat the turning threads always run at full speed.", "Com que frequência os sensores leem. Leve é para PCs fracos. Em combate as threads de giro correm sempre à velocidade máxima."))
-	AddToggleRow("EnvPerfAuto", T("Automatic performance", "Desempenho automático"), 1.0, T("On: if the frame time rises (under 45 FPS the sensors drop to at most mode 1, under 30 FPS to mode 0) they read less often by themselves and go back when the FPS recovers. They never turn off. Off: always the mode chosen above.", "Ligado: se o tempo de frame subir (abaixo de 45 FPS os sensores passam a no máximo o modo 1, abaixo de 30 FPS o modo 0) leem menos vezes sozinhos e voltam quando o FPS recupera. Nunca desligam. Desligado: fica sempre no modo escolhido acima."))
+	endIf
 	AddToggleRow("EnvDemandScan", T("Run only the sensors the animations use", "Só correr os sensores que as animações usam"), 1.0, T("At load, reads the OAR configs and skips sensor groups no animation needs. Applies on the next game start.", "Ao carregar, lê as configs do OAR e salta os grupos de sensores que nenhuma animação usa. Aplica-se no próximo arranque do jogo."))
 	AddToggleRow("EnvInCombat", T("Also read in combat", "Ler também em combate"), 0.0, T("Off by default to keep combat light. Turn on if you want obstacle jumps and cover during fights.", "Desligado por omissão para manter o combate leve. Liga se quiseres saltos de obstáculo e cobertura durante lutas."))
 	endIf
@@ -614,7 +616,7 @@ Event OnOptionSelect(int a_option)
 		bool v = !SoftTargetNative.GetBool(okey[i])
 		SoftTargetNative.SetBool(okey[i], v)
 		SetToggleOptionValue(a_option, v)
-		if okey[i] == "ProfileAuto" || okey[i] == "Enabled" || okey[i] == "SoftTargetEnabled"
+		if okey[i] == "ProfileAuto" || okey[i] == "EnvPerfAuto" || okey[i] == "Enabled" || okey[i] == "SoftTargetEnabled"
 			ForcePageReset()
 		endIf
 	elseIf okind[i] == 6
