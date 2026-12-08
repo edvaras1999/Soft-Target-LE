@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.28.10 (sensores: automatico desligado por omissao, modo potente fixo; menu mostra 0/1/2 so sem automatico)"
+#define PLUGIN_VERSION_STR	"0.29.1 (lock: visao com 3 raios, troca sem ataque; gamepad; Instinto com modos, custo continuo e brilho; MCM novo)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -98,6 +98,20 @@ namespace
 		int		allowReanimated;// 1 = aceita inimigos reanimados / sem estado de vida normal
 		// ---- lock-on proprio
 		int		lockEnabled;	// 1 = lock-on proprio ligado
+		int		lockPadButton;	// v0.29.0: 0 = nenhum, 1 = clique do analogico direito (R3)
+		int		insEnabled;		// v0.29.0: Instinto (furtivo + manter a tecla do lock)
+		int		insHoldMs;
+		int		insDurationMs;
+		float	insRangeMin, insRangeMax;
+		int		insCostType;	// 0 = nada, 1 = vigor, 2 = magia, 3 = vida
+		float	insCost;
+		int		insMinLoot;
+		int		insCorpses;
+		int		insCancelMove;
+		int		insMode;			// 0 = so enquanto carregas, 1 = carregas + cauda, 2 = toggle
+		int		insBright;			// 0 = 10%, 1 = 20%
+		int		insEndStand, insEndCombat;
+		int		menuAdvanced;		// MCM: mostrar as opcoes avancadas
 		int		lockKey;		// tecla que liga/desliga (33 = F; 256 + botao do rato: 258 = M3)
 		int		lockSwitchKey;	// tecla que troca de alvo (258 = M3)
 		float	lockRange;		// alcance maximo do lock-on
@@ -212,7 +226,8 @@ namespace
 		int		lockWallRule;	// v0.28.1: 1 = o lock larga o alvo sem linha de visao durante LockWallMs (regra do TDM)
 		int		lockWallMs;
 		int		lockFlick;		// v0.28.4: 1 = um puxao do rato numa direcao troca para outro alvo nessa direcao
-		int		lockFlickForce;	// puxao minimo (contagens de rato em 150 ms)
+		int		lockFlickForce;	// puxao minimo no FreeCam (contagens de rato em 150 ms)
+		int		lockFlickForceNormal;	// v0.29.0: puxao minimo no perfil Normal
 		int		lockFlickMs;	// pausa entre trocas
 		int		lockSniper;		// v0.28.1: 1 = F sem alvo no alcance prende o que esta sobre a mira, a qualquer distancia
 		float	lockSniperDeg;
@@ -281,6 +296,22 @@ namespace
 		{ "AllowReanimated",		'i', &g_cfg.allowReanimated,	1.0f },
 		{ "LockEnabled",			'i', &g_cfg.lockEnabled,		1.0f },
 		{ "LockKey",				'i', &g_cfg.lockKey,			33.0f },
+		{ "LockPadButton",			'i', &g_cfg.lockPadButton,		1.0f },
+		{ "InstinctEnabled",		'i', &g_cfg.insEnabled,			1.0f },
+		{ "InstinctHoldMs",			'i', &g_cfg.insHoldMs,			2000.0f },
+		{ "InstinctDurationMs",		'i', &g_cfg.insDurationMs,		2000.0f },
+		{ "InstinctRangeMin",		'f', &g_cfg.insRangeMin,		1500.0f },
+		{ "InstinctRangeMax",		'f', &g_cfg.insRangeMax,		3000.0f },
+		{ "InstinctCostType",		'i', &g_cfg.insCostType,		1.0f },
+		{ "InstinctCost",			'f', &g_cfg.insCost,			6.0f },
+		{ "InstinctMinLoot",		'i', &g_cfg.insMinLoot,			250.0f },
+		{ "InstinctCorpses",		'i', &g_cfg.insCorpses,			1.0f },
+		{ "InstinctCancelMove",		'i', &g_cfg.insCancelMove,		1.0f },
+		{ "InstinctMode",			'i', &g_cfg.insMode,			1.0f },
+		{ "InstinctBrightness",		'i', &g_cfg.insBright,			1.0f },
+		{ "InstinctEndOnStand",		'i', &g_cfg.insEndStand,		1.0f },
+		{ "InstinctEndOnCombat",	'i', &g_cfg.insEndCombat,		1.0f },
+		{ "MenuAdvanced",			'i', &g_cfg.menuAdvanced,		0.0f },
 		{ "LockSwitchKey",			'i', &g_cfg.lockSwitchKey,		258.0f },
 		{ "LockRange",				'f', &g_cfg.lockRange,			2000.0f },
 		{ "LockAcquireDegrees",		'f', &g_cfg.lockAcquireDeg,		30.0f },
@@ -381,7 +412,8 @@ namespace
 		{ "LockWallRule",			'i', &g_cfg.lockWallRule,		1.0f },
 		{ "LockWallMs",				'i', &g_cfg.lockWallMs,			2000.0f },
 		{ "LockFlick",			'i', &g_cfg.lockFlick,			1.0f },
-		{ "LockFlickForce",		'i', &g_cfg.lockFlickForce,		90.0f },
+		{ "LockFlickForce",		'i', &g_cfg.lockFlickForce,		130.0f },
+		{ "LockFlickForceNormal",	'i', &g_cfg.lockFlickForceNormal,	90.0f },
 		{ "LockFlickPauseMs",		'i', &g_cfg.lockFlickMs,			500.0f },
 		{ "LockSniper",				'i', &g_cfg.lockSniper,			1.0f },
 		{ "LockSniperDegrees",		'f', &g_cfg.lockSniperDeg,		6.0f },
@@ -613,8 +645,22 @@ namespace
 		if(g_cfg.lockWallMs > 10000) g_cfg.lockWallMs = 10000;
 		if(g_cfg.lockFlickForce < 40) g_cfg.lockFlickForce = 40;
 		if(g_cfg.lockFlickForce > 1500) g_cfg.lockFlickForce = 1500;
+		if(g_cfg.lockFlickForceNormal < 40) g_cfg.lockFlickForceNormal = 40;
+		if(g_cfg.lockFlickForceNormal > 1500) g_cfg.lockFlickForceNormal = 1500;
 		if(g_cfg.lockFlickMs < 100) g_cfg.lockFlickMs = 100;
 		if(g_cfg.lockFlickMs > 3000) g_cfg.lockFlickMs = 3000;
+		if(g_cfg.insHoldMs < 300) g_cfg.insHoldMs = 300;
+		if(g_cfg.insHoldMs > 6000) g_cfg.insHoldMs = 6000;
+		if(g_cfg.insDurationMs < 300) g_cfg.insDurationMs = 300;
+		if(g_cfg.insDurationMs > 20000) g_cfg.insDurationMs = 20000;
+		if(g_cfg.insRangeMin < 300) g_cfg.insRangeMin = 300;
+		if(g_cfg.insRangeMax < g_cfg.insRangeMin) g_cfg.insRangeMax = g_cfg.insRangeMin;
+		if(g_cfg.insCostType < 0 || g_cfg.insCostType > 3) g_cfg.insCostType = 0;
+		if(g_cfg.insCost < 0.0f) g_cfg.insCost = 0.0f;
+		if(g_cfg.insMinLoot < 0) g_cfg.insMinLoot = 0;
+		if(g_cfg.insMode < 0 || g_cfg.insMode > 2) g_cfg.insMode = 1;
+		if(g_cfg.insBright < 0 || g_cfg.insBright > 1) g_cfg.insBright = 1;
+		if(g_cfg.menuAdvanced < 0 || g_cfg.menuAdvanced > 1) g_cfg.menuAdvanced = 0;
 		if(g_cfg.lockSniperDeg < 0.5f) g_cfg.lockSniperDeg = 0.5f;
 		if(g_cfg.lockSniperDeg > 15.0f) g_cfg.lockSniperDeg = 15.0f;
 		if(g_cfg.lockSniperMax < 1000.0f) g_cfg.lockSniperMax = 1000.0f;
@@ -1105,6 +1151,30 @@ namespace
 	// v0.28.3: linha de visao por raio de colisao PROPRIO (olho do jogador -> peito do alvo). A rotina do jogo (HasLOS) nunca deu "bloqueado"
 	// nos registos, mesmo atras de paredes. Conta so cenario (estatico, animado, arvores, adereco, terreno, chao); ignora personagens e objetos soltos.
 	// Devolve 1 visivel, 0 bloqueado, -1 nao foi possivel (usa-se entao a rotina do jogo).
+	// Um raio do olho ate (tx,ty,tz): 1 livre, 0 bloqueado por cenario, -1 impossivel.
+	int LosOneRay(PlayerCharacter * p, float sx, float sy, float sz, float tx, float ty, float tz)
+	{
+		float dx = tx - sx, dy = ty - sy, dz = tz - sz;
+		const float len = sqrtf(dx * dx + dy * dy + dz * dz);
+		if(len < 150.0f) return 1;
+		dx /= len; dy /= len; dz /= len;
+		float done = 0.0f;
+		for(int k = 0; k < 4; ++k)
+		{
+			const float rem = len - 60.0f - done;
+			if(rem < 20.0f) break;
+			EnvRay er;
+			if(!EnvCast(p, sx + dx * done, sy + dy * done, sz + dz * done, dx, dy, dz, rem, 3, &er)) return -1;
+			if(!er.hit) break;
+			const UInt32 L = er.layer;
+			if(L == 1 || L == 2 || L == 13 || L == 17) return 0;		// so cenario (paredes, edificios, terreno); arvores e adereços nao
+			done += er.dist + 12.0f;
+		}
+		return 1;
+	}
+
+	// v0.29.0: tres raios (peito, cabeca, pes). Devolve -1 impossivel, 0 os tres bloqueados, 1 visivel (peito livre e mais um), 2 so em parte.
+	// Quem prende ou troca de alvo exige 1; quem ja esta preso so larga se for 0 (uma encosta ja nao o faz largar).
 	int LosRay(Actor * a)
 	{
 		int r = -1;
@@ -1114,25 +1184,23 @@ namespace
 			if(p && a)
 			{
 				const NiPoint3 me = Engine::Position(p), tp = Engine::Position(a);
-				float sx = me.x, sy = me.y, sz = me.z + 140.0f;
-				const float tx = tp.x, ty = tp.y, tz = tp.z + 100.0f;
-				float dx = tx - sx, dy = ty - sy, dz = tz - sz;
-				const float len = sqrtf(dx * dx + dy * dy + dz * dz);
-				if(len < 150.0f) return 1;
-				dx /= len; dy /= len; dz /= len;
-				float done = 0.0f; bool ok = true, blocked = false;
-				for(int k = 0; k < 4 && ok && !blocked; ++k)
+				const float sx = me.x, sy = me.y, sz = me.z + 140.0f;
+				const int chest = LosOneRay(p, sx, sy, sz, tp.x, tp.y, tp.z + 100.0f);
+				if(chest >= 0)
 				{
-					const float rem = len - 60.0f - done;
-					if(rem < 20.0f) break;
-					EnvRay er;
-					if(!EnvCast(p, sx + dx * done, sy + dy * done, sz + dz * done, dx, dy, dz, rem, 3, &er)) { ok = false; break; }
-					if(!er.hit) break;
-					const UInt32 L = er.layer;
-					if(L == 1 || L == 2 || L == 13 || L == 17) blocked = true;		// v0.28.7: so cenario (paredes, edificios, terreno); arvores e adereços nao
-					else done += er.dist + 12.0f;
+					if(chest == 1)
+					{
+						const int head = LosOneRay(p, sx, sy, sz, tp.x, tp.y, tp.z + 150.0f);
+						if(head == 1) r = 1;
+						else { const int feet = LosOneRay(p, sx, sy, sz, tp.x, tp.y, tp.z + 30.0f); r = (feet == 1) ? 1 : 2; }
+					}
+					else
+					{
+						const int head = LosOneRay(p, sx, sy, sz, tp.x, tp.y, tp.z + 150.0f);
+						const int feet = LosOneRay(p, sx, sy, sz, tp.x, tp.y, tp.z + 30.0f);
+						r = (head == 1 || feet == 1) ? 2 : 0;
+					}
 				}
-				if(ok) r = blocked ? 0 : 1;
 			}
 		}
 		__except(EXCEPTION_EXECUTE_HANDLER) { r = -1; }
@@ -1172,7 +1240,7 @@ namespace
 		if(slot < 0) slot = oldestAt;
 		if(g_losCache[slot].id != id) { g_losCache[slot].seen = 0; g_losCache[slot].logged = 0; }
 		g_losCache[slot].id = id; g_losCache[slot].tick = now; g_losCache[slot].res = res;
-		if(res == 1) g_losCache[slot].seen = now;
+		if(res > 0) g_losCache[slot].seen = now;
 		const bool changed = (g_losCache[slot].logged != res + 1);
 		g_losCache[slot].logged = res + 1;
 		return changed;
@@ -1194,7 +1262,7 @@ namespace
 				const int r = LosDirect(a);
 				if(r >= 0)
 				{
-					if(LosStore(ids[i], r) && g_losLogN < 150) { ++g_losLogN; _MESSAGE("los: %08X -> %s (game thread task)", (unsigned)ids[i], r ? "visible" : "BLOCKED"); }
+					if(LosStore(ids[i], r) && g_losLogN < 150) { ++g_losLogN; _MESSAGE("los: %08X -> %s (game thread task)", (unsigned)ids[i], r == 1 ? "visible" : (r == 2 ? "partly visible" : "BLOCKED")); }
 				}
 			}
 			g_losTaskQueued = 0;
@@ -1211,15 +1279,17 @@ namespace
 		return found;
 	}
 
-	int LosState(Actor * a, bool wait = false)
+	// strict (v0.29.0): quem prende ou troca de alvo so aceita "visivel" (1): desconhecido e "so em parte" contam como bloqueado.
+	int LosState(Actor * a, bool wait = false, bool strict = false)
 	{
 		if(!g_cfg.requireLos || !a) return 1;
 		const DWORD now = GetTickCount();
 		if(g_mainTid && GetCurrentThreadId() == g_mainTid)
 		{
 			const int r = LosDirect(a);
-			if(r < 0) return 1;
-			if(LosStore(a->formID, r) && g_losLogN < 150) { ++g_losLogN; _MESSAGE("los: %08X -> %s (main thread)", (unsigned)a->formID, r ? "visible" : "BLOCKED"); }
+			if(r < 0) return strict ? 0 : 1;
+			if(LosStore(a->formID, r) && g_losLogN < 150) { ++g_losLogN; _MESSAGE("los: %08X -> %s (main thread)", (unsigned)a->formID, r == 1 ? "visible" : (r == 2 ? "partly visible" : "BLOCKED")); }
+			if(strict) return r == 1 ? 1 : 0;
 			for(int i = 0; i < 64; ++i) if(g_losCache[i].id == a->formID) return LosApplyGrace(r, g_losCache[i], now);
 			return r;
 		}
@@ -1249,6 +1319,7 @@ namespace
 				}
 			}
 		}
+		if(strict) return found == 1 ? 1 : 0;
 		if(found < 0) return 1;
 		if(slotAt >= 0 && g_losCache[slotAt].id == a->formID) return LosApplyGrace(found, g_losCache[slotAt], now);
 		return found;
@@ -1770,8 +1841,13 @@ namespace
 	}
 
 	// mode 0 = o corpo mais perto da mira (centro do ecra); mode 1 = o mais perto do jogador. excludeId: ignora esse alvo.
+	struct PickCand { UInt32 id; float ang, cang, dist; };
+	PickCand	g_pickCand[8];
+	int			g_pickCandN = 0;
+	bool		g_pickLog = false;
 	Actor * PickTarget(PlayerCharacter * player, int mode, UInt32 excludeId, float * outAngle)
 	{
+		g_pickCandN = 0;
 		float o[3], d[3];
 		if(!CameraRay(player, o, d)) return NULL;
 
@@ -1803,7 +1879,9 @@ namespace
 				float c[3];
 				if(!EvalBody(a, o, d, &ang, c)) continue;
 				if(ang > acquireRad && !(g_cfg.lockVertForgive && YawForgive(o, d, c, acquireRad))) continue;
-				score = ang + dist * 0.00001f;						// empate: o mais perto
+				const float cang = AngleToRay(o, d, c[0], c[1], c[2]);
+				score = cang + dist * 0.00001f;						// v0.29.0: o centro do corpo mais perto da mira (nao o no do esqueleto mais perto: patas, caudas)
+				if(g_pickLog && g_pickCandN < 8) { PickCand & pc = g_pickCand[g_pickCandN++]; pc.id = a->formID; pc.ang = ang; pc.cang = cang; pc.dist = dist; }
 			}
 			else
 			{
@@ -1824,7 +1902,7 @@ namespace
 
 			if(score < bestScore)
 			{
-				if(LosState(a, true) == 0) continue;							// atras de uma parede (so testa quem ganharia)
+				if(LosState(a, true, true) == 0) continue;						// atras de uma parede ou so em parte visivel (so testa quem ganharia)
 				bestScore = score; best = a; bestAng = ang;
 			}
 		}
@@ -2086,7 +2164,7 @@ namespace
 			if(ang > tol) { ++rejAng; continue; }
 			if(ang < bestAng || (fabsf(ang - bestAng) < 0.0005f && dist < bestDist))
 			{
-				if(LosState(a, true) == 0) { ++rejLos; continue; }
+				if(LosState(a, true, true) == 0) { ++rejLos; continue; }
 				bestAng = ang; best = a; bestDist = dist;
 			}
 		}
@@ -2108,6 +2186,9 @@ namespace
 	// v0.28.4: puxao do rato. A thread do input acumula o movimento dos ultimos 150 ms; ao passar a "forca" pedida (e so depois de o rato abrandar
 	// desde o ultimo puxao) pede a troca de alvo na direcao do puxao (1 esquerda, 2 direita, 3 cima, 4 baixo). A procura corre na thread do lock.
 	volatile DWORD	g_camWriteTick = 0;
+	volatile DWORD	g_padTick = 0, g_kbmTick = 0;		// v0.29.0: ultimo uso do gamepad / do teclado e rato (o jogo tambem troca pelo ultimo dispositivo)
+	bool UsingPad() { return g_padTick != 0 && (LONG)(g_padTick - g_kbmTick) > 0; }
+	volatile DWORD	g_attackTick = 0;		// v0.29.0: ultimo botao de ataque (premir ou largar)
 	volatile LONG	g_flickReq = 0;
 	void FlickFeed(int mx, int my, DWORD now)
 	{
@@ -2117,16 +2198,38 @@ namespace
 		for(int k = 0; k < 16; ++k) if(ft[k] && (DWORD)(now - ft[k]) <= 150) { sx += fx[k]; sy += fy[k]; }
 		const int ax = sx < 0 ? -sx : sx, ay = sy < 0 ? -sy : sy;
 		const int mag = ax > ay ? ax : ay;
-		if(mag * 4 < g_cfg.lockFlickForce) armed = true;
+		const int thr = InCoeusProfile() ? g_cfg.lockFlickForce : g_cfg.lockFlickForceNormal;	// v0.29.0: FreeCam (rato livre) pede mais forca que o Normal (rato preso ao lock)
+		if(mag * 4 < thr) armed = true;
 		if(!armed || !g_lockOwn || !g_cfg.lockFlick || (LONG)(now - cool) < 0) return;
-		if(mag < g_cfg.lockFlickForce) return;
+		if(UsingPad() || g_holdLeft || g_holdRight || (DWORD)(now - g_attackTick) < 600) return;		// v0.29.0: a atacar ou a puxar o arco o rato nao troca de alvo
+		if(mag < thr) return;
 		int dir;
-		if(ay > ax * 3 / 2 && ay >= g_cfg.lockFlickForce) dir = (sy < 0) ? 3 : 4;		// vertical so se claramente dominante (o rato: y negativo = para cima)
-		else if(ax >= g_cfg.lockFlickForce) dir = (sx < 0) ? 1 : 2;
+		if(ay > ax * 3 / 2 && ay >= thr) dir = (sy < 0) ? 3 : 4;		// vertical so se claramente dominante (o rato: y negativo = para cima)
+		else if(ax >= thr) dir = (sx < 0) ? 1 : 2;
 		else return;
 		armed = false; cool = now + (DWORD)g_cfg.lockFlickMs;
-		{ static int s_fl = 0; if(s_fl < 60) { ++s_fl; _MESSAGE("flick: strength %d (threshold %d) dx %d dy %d -> dir %d", mag, g_cfg.lockFlickForce, sx, sy, dir); } }
+		{ static int s_fl = 0; if(s_fl < 60) { ++s_fl; _MESSAGE("flick: strength %d (threshold %d) dx %d dy %d -> dir %d", mag, thr, sx, sy, dir); } }
 		InterlockedExchange(&g_flickReq, dir);
+	}
+
+	// v0.29.0: gamepad - dois toques rapidos no analogico direito para o mesmo lado trocam de alvo (um toque so roda a vista).
+	void PadStickFeed(float x, float y, DWORD now)
+	{
+		static bool inPush = false; static int lastDir = 0; static DWORD lastT = 0, cool = 0;
+		const float ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, m = ax > ay ? ax : ay;
+		if(m < 0.30f) { inPush = false; return; }
+		if(m < 0.75f || inPush) return;
+		inPush = true;
+		if(!g_lockOwn || !g_cfg.lockFlick) { lastDir = 0; return; }
+		if(g_holdLeft || g_holdRight || (DWORD)(now - g_attackTick) < 600) { lastDir = 0; return; }
+		const int dir = (ay > ax * 1.5f) ? (y > 0 ? 3 : 4) : (x < 0 ? 1 : 2);
+		static int s_pl = 0; if(s_pl < 30) { ++s_pl; _MESSAGE("pad: right stick push x=%.2f y=%.2f -> dir %d (first %d)", x, y, dir, (dir == lastDir && (DWORD)(now - lastT) < 450) ? 0 : 1); }
+		if(dir == lastDir && (DWORD)(now - lastT) < 450 && (LONG)(now - cool) >= 0)
+		{
+			cool = now + (DWORD)g_cfg.lockFlickMs; lastDir = 0;
+			InterlockedExchange(&g_flickReq, dir);
+		}
+		else { lastDir = dir; lastT = now; }
 	}
 
 	void FlickSwitch(PlayerCharacter * player, int dir, const NiPoint3 & me)
@@ -2155,7 +2258,7 @@ namespace
 				if(!LockEligible(a, player, hid, hc)) continue;
 				const float hd = sqrtf((p.x - o[0]) * (p.x - o[0]) + (p.y - o[1]) * (p.y - o[1]));
 				const float yw = atan2f(p.x - o[0], p.y - o[1]), pt = atan2f(p.z + 80.0f - o[2], hd > 1.0f ? hd : 1.0f);
-				if(fabsf(WrapPi(yw - camYaw)) > 1.75f) continue;			// nunca alvos fora da vista / pelas costas
+				if(fabsf(WrapPi(yw - camYaw)) > 0.95f) continue;			// v0.29.0: so alvos dentro do ecra (antes ate 100 graus)
 				const float dy = WrapPi(yw - curYaw), dp = pt - curPit;
 				float score;
 				if(dir == 1 || dir == 2)
@@ -2170,7 +2273,7 @@ namespace
 					if(fabsf(dy) > 0.61f) continue;							// ate ~35 graus de lado
 					score = fabsf(dp) + 0.3f * fabsf(dy);
 				}
-				if(score < bestScore) { if(LosState(a, false) == 0) continue; bestScore = score; best = a; }
+				if(score < bestScore) { if(LosState(a, true, true) == 0) continue; bestScore = score; best = a; }
 			}
 			static const char * const nm[5] = { "", "left", "right", "up", "down" };
 			{ static int s_fc = 0; if(s_fc < 60) { ++s_fc; _MESSAGE("flick: %d actors looked at, range %.0f", n, range); } }
@@ -2181,6 +2284,277 @@ namespace
 	}
 
 	// Tecla F (liga/desliga) - chamada pelo recetor de teclas.
+
+	// ================================================================== v0.29.0: Instinto
+	// Furtivo + manter a tecla do lock (F / R3) -> realca em cores os seres vivos num raio.
+	// Tecnica do Better Looting (MIT): efeitos de shader (EFSH) em SoftTarget.esp, tocados nas referencias pelo motor (sem Papyrus).
+	// Cores: 0 verde (neutros / essenciais), 1 laranja (muito loot), 2 vermelho (inimigos), 3 branco (cadaveres).
+	// Formas 0x801 + nivel*4 + cor (nivel 0 = 10%, 1 = 20%).
+	// Modos: 0 = so enquanto carregas; 1 = carregas e depois uma cauda curta; 2 = toggle. O custo e por segundo, continuo, enquanto ativo.
+	volatile LONG	g_insArmed = 0, g_insFired = 0, g_insActive = 0, g_insQueued = 0;
+	UInt32			g_insDev = 0; int g_insCode = 0;
+	DWORD			g_insDown = 0, g_insNext = 0, g_insTail = 0, g_insLastDrain = 0;
+	float			g_insAcc = 0.0f;
+	int				g_insPulse = 0;
+	NiPoint3		g_insPos;
+	TESForm *		g_insFx[8] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+	int				g_insFxTries = 0;
+	struct InsShown { UInt32 id; int col; };
+	InsShown		g_insShown[96]; int g_insShownN = 0;
+	struct InsLootC { UInt32 id; int val; };
+	InsLootC		g_insLoot[256]; int g_insLootN = 0;
+
+	typedef void (__cdecl * _EfshPlay)(TESObjectREFR * ref, TESForm * shader, float seconds, int a, int b, int c, int d, int e);
+	typedef void (__thiscall * _EfshStop)(void * processLists, TESObjectREFR * ref, TESForm * shader);
+	typedef void (__thiscall * _AvMod)(void * avo, UInt32 mode, UInt32 av, float v);
+	typedef float (__thiscall * _AvGet)(void * avo, UInt32 av);
+
+	bool InsSneaking(PlayerCharacter * p)
+	{
+		const UInt32 f = *(const UInt32 *)((const UInt8 *)p + 0x68);		// ActorState.flags04: 0x200 = furtivo, 0x400 = outro estado de movimento
+		return (f & 0x200) && !(f & 0x400);
+	}
+
+	void InsResolveFx()
+	{
+		if(g_insFx[0] || g_insFxTries >= 60) return;
+		++g_insFxTries;
+		DataHandler * dh = DataHandler::GetSingleton();
+		const ModInfo * mi = dh ? dh->LookupModByName("SoftTarget.esp") : NULL;
+		if(!mi || mi->modIndex == 0xFF || mi->modIndex >= 0xFE)
+		{
+			if(g_insFxTries == 1) _MESSAGE("instinct: SoftTarget.esp is not loaded - enable it (it also holds the Instinct shaders)");
+			g_insFxTries = 60; return;
+		}
+		int ok = 0;
+		for(int i = 0; i < 8; ++i) { g_insFx[i] = LookupFormByID(((UInt32)mi->modIndex << 24) | (UInt32)(0x801 + i)); if(g_insFx[i]) ++ok; }
+		_MESSAGE("instinct: %d of 8 shaders found in SoftTarget.esp (index %02X, form type of the first: %02X)", ok, (unsigned)mi->modIndex, g_insFx[0] ? (unsigned)g_insFx[0]->formType : 0u);
+		if(ok < 8) { for(int i = 0; i < 8; ++i) g_insFx[i] = NULL; _MESSAGE("instinct: the shaders are missing - replace SoftTarget.esp with the one from this version"); }
+	}
+
+	int InsItemValue(TESForm * f)
+	{
+		if(!f) return 0;
+		int off = 0;
+		switch(f->formType)
+		{
+			case 0x29: case 0x2A: off = 0x5C; break;		// arma, municao
+			case 0x1A: off = 0x40; break;					// armadura
+			case 0x20: case 0x1B: case 0x34: off = 0x50; break;	// diversos, livro, gema de alma
+			default: return 0;
+		}
+		const int v = (int)*(const UInt32 *)((const UInt8 *)f + off);
+		return (v < 0 || v > 1000000) ? 0 : v;
+	}
+
+	// valor total do que o ator carrega (inventario base + alteracoes); com cache por ator
+	int InsLootValue(Actor * a)
+	{
+		for(int i = 0; i < g_insLootN; ++i) if(g_insLoot[i].id == a->formID) return g_insLoot[i].val;
+		long long total = 0;
+		__try
+		{
+			TESForm * base = a->baseForm;
+			if(base && base->formType == 0x2B)			// NPC: TESContainer em +0x58 (entradas em +4, numero em +8)
+			{
+				UInt32 * const * ents = *(UInt32 * const * const *)((const UInt8 *)base + 0x5C);
+				const UInt32 n = *(const UInt32 *)((const UInt8 *)base + 0x60);
+				if(ents && n < 400)
+					for(UInt32 i = 0; i < n; ++i)
+					{
+						const UInt32 * en = ents[i];
+						if(!en) continue;
+						const int cnt = (int)en[0];
+						if(cnt > 0 && cnt < 5000) total += (long long)InsItemValue((TESForm *)en[1]) * cnt;
+					}
+			}
+			BSExtraData * x = ((TESObjectREFR *)a)->extraData.GetByType(kExtraData_ContainerChanges);
+			ExtraContainerChanges * ecc = x ? (ExtraContainerChanges *)x : NULL;
+			if(ecc && ecc->data && ecc->data->objList)
+			{
+				int entries = 0;
+				for(EntryDataList::Iterator it = ecc->data->objList->Begin(); !it.End() && entries < 400; ++it)
+				{
+					++entries;
+					InventoryEntryData * e = it.Get();
+					if(!e || !e->type) continue;
+					const int cnt = (int)e->countDelta;
+					if(cnt > 0 && cnt < 5000) total += (long long)InsItemValue(e->type) * cnt;
+				}
+			}
+		}
+		__except(EXCEPTION_EXECUTE_HANDLER) { }
+		const int val = total > 2000000000LL ? 2000000000 : (int)total;
+		if(g_insLootN < 256) { g_insLoot[g_insLootN].id = a->formID; g_insLoot[g_insLootN].val = val; ++g_insLootN; }
+		return val;
+	}
+
+	inline TESForm * InsFx(int col) { return g_insFx[(g_cfg.insBright ? 4 : 0) + col]; }
+
+	void InsPlay(TESObjectREFR * ref, int col, float seconds)
+	{
+		TESForm * fx = InsFx(col);
+		if(!fx || !ref) return;
+		__try { ((_EfshPlay)0x004DDE90)(ref, fx, seconds, 0, 0, 0, 0, 0); }
+		__except(EXCEPTION_EXECUTE_HANDLER) { static int s = 0; if(s++ < 3) _MESSAGE("instinct: playing the shader raised an exception"); }
+	}
+
+	void InsStopAll(const char * why)
+	{
+		if(g_insShownN > 0)
+		{
+			void * pl = *(void **)0x012E32E8;
+			// o brilho pode ter sido tocado com os dois niveis: pára-se com os dois
+			for(int i = 0; i < g_insShownN; ++i)
+			{
+				__try
+				{
+					TESForm * f = LookupFormByID(g_insShown[i].id);
+					if(f && pl)
+						for(int lv = 0; lv < 2; ++lv)
+						{
+							TESForm * fx = g_insFx[lv * 4 + g_insShown[i].col];
+							if(fx) ((_EfshStop)0x00754840)(pl, (TESObjectREFR *)f, fx);
+						}
+				}
+				__except(EXCEPTION_EXECUTE_HANDLER) { }
+			}
+			_MESSAGE("instinct: OFF (%s), %d highlights removed", why, g_insShownN);
+		}
+		else _MESSAGE("instinct: OFF (%s)", why);
+		g_insShownN = 0; g_insActive = 0; g_insTail = 0;
+	}
+
+	// gasta "amount" do recurso escolhido; false se nao ha
+	bool InsSpend(PlayerCharacter * p, float amount)
+	{
+		const int type = g_cfg.insCostType;
+		if(type <= 0 || amount <= 0.0f) return true;
+		const UInt32 av = (type == 1) ? 26u : (type == 2 ? 25u : 24u);
+		bool ok = true;
+		__try
+		{
+			void * avo = (UInt8 *)p + 0x60;
+			void ** vt = *(void ***)avo;
+			const float cur = ((_AvGet)vt[1])(avo, av);
+			if(cur <= amount) ok = false;
+			else ((_AvMod)vt[6])(avo, 2, av, -amount);
+		}
+		__except(EXCEPTION_EXECUTE_HANDLER) { ok = true; }
+		return ok;
+	}
+
+	void InsScan(PlayerCharacter * player, float range)
+	{
+		Actor * list[1024];
+		const int n = GatherFarActors(player, list, 0, 1024);
+		const NiPoint3 me = Engine::Position(player);
+		struct Cand { Actor * a; float d; int col; };
+		Cand best[96]; int bn = 0; int cnt[4] = { 0, 0, 0, 0 };
+		for(int i = 0; i < n; ++i)
+		{
+			Actor * a = list[i];
+			if(!a || !a->GetNiNode()) continue;
+			const NiPoint3 p = Engine::Position(a);
+			const float dx = p.x - me.x, dy = p.y - me.y, dz = p.z - me.z;
+			const float d = sqrtf(dx * dx + dy * dy + dz * dz);
+			if(d > range) continue;
+			int col;
+			if(Engine::LifeState(a) != 0)
+			{
+				if(!g_cfg.insCorpses || InsLootValue(a) <= 0) continue;
+				col = 3;
+			}
+			else
+			{
+				const bool hostile = CALL_MEMBER_FN(a, IsHostileToActor)((Actor *)player) != 0;
+				const bool rich = g_cfg.insMinLoot > 0 && !IsTeammateActor(a) && InsLootValue(a) >= g_cfg.insMinLoot;
+				col = rich ? 1 : (hostile ? 2 : 0);
+			}
+			int pos = bn;
+			while(pos > 0 && best[pos - 1].d > d) --pos;
+			if(pos >= 96) continue;
+			const int top = (bn < 96) ? bn : 95;
+			for(int k = top; k > pos; --k) best[k] = best[k - 1];
+			best[pos].a = a; best[pos].d = d; best[pos].col = col;
+			if(bn < 96) ++bn;
+		}
+		g_insShownN = 0;
+		for(int i = 0; i < bn; ++i)
+		{
+			InsPlay((TESObjectREFR *)best[i].a, best[i].col, 1.6f);
+			g_insShown[g_insShownN].id = best[i].a->formID; g_insShown[g_insShownN].col = best[i].col; ++g_insShownN;
+			++cnt[best[i].col];
+		}
+		static int s_log = 0;
+		if(s_log < 60) { ++s_log; _MESSAGE("instinct: range %.0f, %d actors in the list, %d highlighted (green %d, orange %d, red %d, white %d)", range, n, bn, cnt[0], cnt[1], cnt[2], cnt[3]); }
+	}
+
+	void InsStart(PlayerCharacter * player, DWORD now)
+	{
+		g_insFired = 1;
+		InsResolveFx();
+		if(!g_insFx[0]) return;
+		if(!InsSpend(player, g_cfg.insCost * 0.5f)) { _MESSAGE("instinct: not enough resource to start (cost %.1f per second)", g_cfg.insCost); return; }
+		g_insPulse = 0; g_insNext = now; g_insLastDrain = now; g_insAcc = 0.0f; g_insTail = 0;
+		g_insPos = Engine::Position(player);
+		g_insActive = 1;
+		_MESSAGE("instinct: ON (mode %d, brightness %s, cost %.1f/s)", g_cfg.insMode, g_cfg.insBright ? "20%" : "10%", g_cfg.insCost);
+	}
+
+	void InsStep(DWORD now)
+	{
+		PlayerCharacter * player = Engine::Player();
+		if(!player) return;
+		if(g_insArmed && !g_insFired)
+		{
+			if(!InsSneaking(player)) { g_insArmed = 0; return; }
+			if((DWORD)(now - g_insDown) >= (DWORD)g_cfg.insHoldMs) InsStart(player, now);
+			if(!g_insActive) return;
+		}
+		if(!g_insActive) return;
+		// fins
+		if(g_cfg.insEndStand && !InsSneaking(player)) { InsStopAll("left sneak"); return; }
+		if(g_cfg.insEndCombat && player->IsInCombat()) { InsStopAll("combat started"); return; }
+		if(g_insTail)
+		{
+			if((LONG)(now - g_insTail) >= 0) { InsStopAll("time"); return; }
+			if(g_cfg.insCancelMove)
+			{
+				const NiPoint3 p = Engine::Position(player);
+				const float dx = p.x - g_insPos.x, dy = p.y - g_insPos.y;
+				if(dx * dx + dy * dy > 90.0f * 90.0f) { InsStopAll("moved"); return; }
+			}
+		}
+		// custo continuo por segundo
+		{
+			const DWORD dt = now - g_insLastDrain; g_insLastDrain = now;
+			g_insAcc += g_cfg.insCost * (float)(dt > 500 ? 500 : dt) * 0.001f;
+			if(g_insAcc >= 0.5f)
+			{
+				const float amt = g_insAcc; g_insAcc = 0.0f;
+				if(!InsSpend(player, amt)) { InsStopAll("out of resource"); return; }
+			}
+		}
+		// renovacao do realce: a cada segundo, com o alcance a crescer
+		if((LONG)(now - g_insNext) >= 0)
+		{
+			float mn = g_cfg.insRangeMin, mx = g_cfg.insRangeMax; if(mx < mn) mx = mn;
+			float t = g_insPulse / 3.0f; if(t > 1.0f) t = 1.0f;
+			InsScan(player, mn + (mx - mn) * t);
+			++g_insPulse;
+			g_insNext = now + 1000;
+		}
+	}
+
+	class InsTask : public TaskDelegate
+	{
+	public:
+		virtual void Run(void) { __try { InsStep(GetTickCount()); } __except(EXCEPTION_EXECUTE_HANDLER) { } g_insQueued = 0; }
+		virtual void Dispose(void) { delete this; }
+	};
+	void InsQueue() { if(g_taskIface && InterlockedExchange(&g_insQueued, 1) == 0) g_taskIface->AddTask(new InsTask()); }
+
 	void LockToggle()
 	{
 		PlayerCharacter * player = Engine::Player();
@@ -2189,7 +2563,9 @@ namespace
 		if(g_lockActive) { _MESSAGE("lock: another lock-on (LockOn.dll) is active - remove it, this mod replaces it"); return; }
 
 		float ang = 0.0f;
+		g_pickLog = true;
 		Actor * a = SafePickTarget(player, 0, 0, &ang);
+		g_pickLog = false;
 		if(!a && g_cfg.lockSniper)
 		{
 			Actor * sn = SafeSniperPick(player, &ang);
@@ -2206,6 +2582,11 @@ namespace
 			return;
 		}
 		if(!a) { _MESSAGE("lock: no target near the crosshair (range %.0f, area %.0f deg)", g_cfg.lockRange, g_cfg.lockAcquireDeg); return; }
+		{
+			float o2[3], d2[3];
+			if(CameraRay(player, o2, d2)) _MESSAGE("lock: F - camera ray yaw %.1f pitch %.1f deg (axis %d), %d candidates, chosen %08X", atan2f(d2[0], d2[1]) * 57.2958f, asinf(d2[2] > 1.0f ? 1.0f : (d2[2] < -1.0f ? -1.0f : d2[2])) * 57.2958f, g_camAxis, g_pickCandN, (unsigned)a->formID);
+			for(int k = 0; k < g_pickCandN; ++k) _MESSAGE("lock:   candidate %08X nearest-node %.1f deg, body centre %.1f deg, dist %.0f", (unsigned)g_pickCand[k].id, g_pickCand[k].ang * 57.2958f, g_pickCand[k].cang * 57.2958f, g_pickCand[k].dist);
+		}
 		LockSetTarget(a, "ON, target", ang * 180.0f / kPi);
 		g_lockManualUntil = GetTickCount() + 1500;
 	}
@@ -4469,7 +4850,7 @@ namespace
 						return;
 					}
 				}
-				else if(raw == 1) s_wallSince = 0;
+				else if(raw > 0) s_wallSince = 0;
 			}
 		}
 
@@ -5694,6 +6075,7 @@ namespace
 
 			// Lock-on proprio: valida o alvo e calcula o ponto de mira.
 			if(g_lockOwn) SafeLockTick(player, now);
+			if(g_insArmed || g_insActive) InsQueue();
 
 			// Durante a sessao o alvo mais proximo e reavaliado aqui, mesmo sem carregar em nada.
 			if(g_active && !g_lockOwn && !g_cfg.logOnly && now - lastRetarget >= (DWORD)g_cfg.retargetMs)
@@ -6420,7 +6802,7 @@ namespace
 					if(mouseLogged < 6 && (mx || my)) { ++mouseLogged; _MESSAGE("mouse move event: x=%d y=%d (layout check)", (int)mx, (int)my); }
 					if((mx || my) && mx > -100000 && mx < 100000 && my > -100000 && my < 100000)
 					{
-						g_mouseTick = GetTickCount();
+						g_mouseTick = GetTickCount(); g_kbmTick = g_mouseTick;
 						FlickFeed((int)mx, (int)my, g_mouseTick);
 						// v0.28.7: perfil Normal com o lock proprio: o rato so serve para o puxao (a vista e do lock); descartar o movimento acaba a luta com a camera.
 						if(g_lockOwn && !InCoeusProfile() && !MenuBlocksInput())
@@ -6432,9 +6814,22 @@ namespace
 					}
 					continue;
 				}
+				if(e->eventType == InputEvent::kEventType_Thumbstick)
+				{
+					g_padTick = GetTickCount();
+					if(*(UInt32 *)((UInt8 *)e + 0x14) == 0x0C)			// analogico direito
+					{
+						const float sx = *(float *)((UInt8 *)e + 0x18), sy = *(float *)((UInt8 *)e + 0x1C);
+						PadStickFeed(sx, sy, g_padTick);
+						// perfil Normal com o lock proprio: a vista e do lock, o analogico so serve para trocar de alvo (como o rato)
+						if(g_lockOwn && !InCoeusProfile() && !MenuBlocksInput()) { *(float *)((UInt8 *)e + 0x18) = 0.0f; *(float *)((UInt8 *)e + 0x1C) = 0.0f; }
+					}
+					continue;
+				}
 				if(e->eventType != InputEvent::kEventType_Button) continue;
 
 				ButtonEvent * button = (ButtonEvent *)e;
+				if(e->deviceType == 2) g_padTick = GetTickCount(); else if(e->deviceType == 0) g_kbmTick = GetTickCount();
 				const float value = *(float *)&button->flags;
 				const bool held = (value != 0.0f);
 				const bool pressedNow = held && (button->timer == 0.0f);
@@ -6456,10 +6851,41 @@ namespace
 						_MESSAGE("view-input: %s (code %u) | camera state %u | mod wrote camera %lu ms ago | freeze %d | menu %d", cn, (unsigned)button->keyMask, (pc && pc->cameraState) ? (unsigned)pc->cameraState->stateId : 0xFFFFu, (unsigned long)(GetTickCount() - g_camWriteTick), (int)g_lockCamFreeze, (int)MenuBlocksInput());
 					}
 				}
-				// Lock-on proprio: tecla de ligar/desligar e de trocar de alvo (so fora de menus).
-				if(pressedNow && g_cfg.lockEnabled && !MenuBlocksInput())
+				// v0.29.0 Instinto: furtivo + manter a tecla do lock; um toque curto continua a ligar o lock (decidido ao largar)
+				bool insConsumed = false;
+				if(g_cfg.insEnabled)
 				{
-					if(MatchKey((UInt32)e->deviceType, (int)button->keyMask, g_cfg.lockKey)) LockToggle();
+					const bool isLockKey = MatchKey((UInt32)e->deviceType, (int)button->keyMask, g_cfg.lockKey) || (g_cfg.lockPadButton == 1 && e->deviceType == 2 && button->keyMask == 0x0080);
+					if(isLockKey)
+					{
+						PlayerCharacter * ip = Engine::Player();
+						if(pressedNow && ip && !MenuBlocksInput())
+						{
+							if(g_insActive && g_cfg.insMode == 2) { InsStopAll("toggle"); g_insArmed = 0; insConsumed = true; }		// toggle: novo toque desliga
+							else if(InsSneaking(ip))
+							{
+								if(g_insActive) InsStopAll("new press");
+								g_insDev = (UInt32)e->deviceType; g_insCode = (int)button->keyMask; g_insDown = GetTickCount();
+								g_insFired = 0; g_insArmed = 1; insConsumed = true;
+							}
+						}
+						else if(!held && g_insArmed && (UInt32)e->deviceType == g_insDev && (int)button->keyMask == g_insCode)
+						{
+							const bool wasFired = g_insFired != 0;
+							g_insArmed = 0;
+							if(!wasFired) { if(g_cfg.lockEnabled && !MenuBlocksInput()) LockToggle(); }
+							else if(g_insActive)
+							{
+								if(g_cfg.insMode == 0) InsStopAll("released");
+								else if(g_cfg.insMode == 1 && ip) { g_insTail = GetTickCount() + (DWORD)g_cfg.insDurationMs; g_insPos = Engine::Position(ip); }
+							}
+						}
+					}
+				}
+				// Lock-on proprio: tecla de ligar/desligar e de trocar de alvo (so fora de menus).
+				if(pressedNow && !insConsumed && g_cfg.lockEnabled && !MenuBlocksInput())
+				{
+					if(MatchKey((UInt32)e->deviceType, (int)button->keyMask, g_cfg.lockKey) || (g_cfg.lockPadButton == 1 && e->deviceType == 2 && button->keyMask == 0x0080)) LockToggle();
 					else if(MatchKey((UInt32)e->deviceType, (int)button->keyMask, g_cfg.lockSwitchKey)) LockSwitch();
 				}
 
@@ -6553,6 +6979,7 @@ namespace
 				if(!isRight && !isLeft) continue;
 
 				if(isRight) g_holdRight = held; else g_holdLeft = held;
+				g_attackTick = GetTickCount();
 
 				if(held && (((g_cfg.holdMode & 2) && isRight) || ((g_cfg.holdMode & 1) && isLeft)))
 				{

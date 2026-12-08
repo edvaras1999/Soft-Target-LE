@@ -14,3 +14,6 @@ Baixe o artefacto **SoftTargetLE-instalacao**: pasta `Data` pronta para instalar
 - `.github/workflows/build.yml` build unico (DLL + Papyrus + pacote)
 
 Licenca: GPL-3.0.
+
+## v0.29.1 - Instinto
+Furtivo + manter a tecla do lock (F / R3) realca seres vivos num raio. Modos: so enquanto seguro, seguro + cauda, toggle; custo continuo por segundo; 2 niveis de brilho (10% / 20%). Os shaders ficam no `SoftTarget.esp` (gerado por `tools/make_softtarget_esp.py`; tecnica dos shaders adaptada do Better Looting, MIT). O `SoftTargetInstinct.esp` da v0.29.0 deixa de existir.

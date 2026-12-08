@@ -8,6 +8,9 @@ int Property OPTION_FLAG_DISABLED = 1 AutoReadOnly
 int Property OPTION_FLAG_HIDDEN = 2 AutoReadOnly
 int Property OPTION_FLAG_WITH_UNMAP = 4 AutoReadOnly
 
+int Property TOP_TO_BOTTOM = 1 AutoReadOnly
+int Property LEFT_TO_RIGHT = 2 AutoReadOnly
+
 Event OnConfigInit()
 EndEvent
 Event OnConfigOpen()
@@ -33,6 +36,8 @@ EndEvent
 Event OnOptionKeyMapChange(int a_option, int a_keyCode, string a_conflictControl, string a_conflictName)
 EndEvent
 
+Function SetCursorFillMode(int a_fillMode)
+EndFunction
 Function ForcePageReset()
 EndFunction
 Function SetInfoText(string a_text)
