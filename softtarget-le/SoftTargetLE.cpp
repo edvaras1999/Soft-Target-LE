@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.29.1 (lock: visao com 3 raios, troca sem ataque; gamepad; Instinto com modos, custo continuo e brilho; MCM novo)"
+#define PLUGIN_VERSION_STR	"0.30.0 (interruptor geral e reparar; dispositivo de entrada; menus congelam o mod; Instinto atraves das paredes; MCM por cliques)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -112,6 +112,9 @@ namespace
 		int		insBright;			// 0 = 10%, 1 = 20%
 		int		insEndStand, insEndCombat;
 		int		menuAdvanced;		// MCM: mostrar as opcoes avancadas
+		int		menuFreeze;			// v0.30.0: 1 = com um menu aberto (fora de combate) o mod fica parado e devolve tudo ao jogo
+		int		inputDevice;		// v0.30.0: 0 = automatico (1.o botao depois de carregar o save), 1 = teclado e rato, 2 = gamepad
+		int		insThrough;			// v0.30.0: 1 = Instinto ve atraves das paredes (Detect Life); 0 = so shader
 		int		lockKey;		// tecla que liga/desliga (33 = F; 256 + botao do rato: 258 = M3)
 		int		lockSwitchKey;	// tecla que troca de alvo (258 = M3)
 		float	lockRange;		// alcance maximo do lock-on
@@ -312,6 +315,9 @@ namespace
 		{ "InstinctEndOnStand",		'i', &g_cfg.insEndStand,		1.0f },
 		{ "InstinctEndOnCombat",	'i', &g_cfg.insEndCombat,		1.0f },
 		{ "MenuAdvanced",			'i', &g_cfg.menuAdvanced,		0.0f },
+		{ "MenuFreeze",				'i', &g_cfg.menuFreeze,		1.0f },
+		{ "InputDevice",			'i', &g_cfg.inputDevice,		0.0f },
+		{ "InstinctThroughWalls",	'i', &g_cfg.insThrough,		1.0f },
 		{ "LockSwitchKey",			'i', &g_cfg.lockSwitchKey,		258.0f },
 		{ "LockRange",				'f', &g_cfg.lockRange,			2000.0f },
 		{ "LockAcquireDegrees",		'f', &g_cfg.lockAcquireDeg,		30.0f },
@@ -661,6 +667,9 @@ namespace
 		if(g_cfg.insMode < 0 || g_cfg.insMode > 2) g_cfg.insMode = 1;
 		if(g_cfg.insBright < 0 || g_cfg.insBright > 1) g_cfg.insBright = 1;
 		if(g_cfg.menuAdvanced < 0 || g_cfg.menuAdvanced > 1) g_cfg.menuAdvanced = 0;
+		if(g_cfg.menuFreeze < 0 || g_cfg.menuFreeze > 1) g_cfg.menuFreeze = 1;
+		if(g_cfg.inputDevice < 0 || g_cfg.inputDevice > 2) g_cfg.inputDevice = 0;
+		if(g_cfg.insThrough < 0 || g_cfg.insThrough > 1) g_cfg.insThrough = 1;
 		if(g_cfg.lockSniperDeg < 0.5f) g_cfg.lockSniperDeg = 0.5f;
 		if(g_cfg.lockSniperDeg > 15.0f) g_cfg.lockSniperDeg = 15.0f;
 		if(g_cfg.lockSniperMax < 1000.0f) g_cfg.lockSniperMax = 1000.0f;
@@ -1024,6 +1033,12 @@ namespace
 		return 0;
 	}
 
+	// v0.30.0: desligar/reparar e fechar os menus (o MCM chama estas duas)
+	void RepairRequest();
+	void CloseMenusStart();
+	void N_Repair(StaticFunctionTag *) { RepairRequest(); }
+	void N_CloseMenus(StaticFunctionTag *) { CloseMenusStart(); }
+
 	bool RegisterPapyrus(VMClassRegistry * registry)
 	{
 		registry->RegisterFunction(new NativeFunction1 <StaticFunctionTag, bool, BSFixedString>("GetBool", "SoftTargetNative", N_GetBool, registry));
@@ -1039,6 +1054,8 @@ namespace
 		registry->RegisterFunction(new NativeFunction0 <StaticFunctionTag, SInt32>("LoadProfile", "SoftTargetNative", N_LoadProfile, registry));
 		registry->RegisterFunction(new NativeFunction0 <StaticFunctionTag, void>("ResetDefaults", "SoftTargetNative", N_ResetDefaults, registry));
 		registry->RegisterFunction(new NativeFunction1 <StaticFunctionTag, SInt32, SInt32>("Status", "SoftTargetNative", N_Status, registry));
+		registry->RegisterFunction(new NativeFunction0 <StaticFunctionTag, void>("Repair", "SoftTargetNative", N_Repair, registry));
+		registry->RegisterFunction(new NativeFunction0 <StaticFunctionTag, void>("CloseMenus", "SoftTargetNative", N_CloseMenus, registry));
 		_MESSAGE("papyrus functions registered (SoftTargetNative)");
 		return true;
 	}
@@ -1951,6 +1968,14 @@ namespace
 		_MESSAGE("lock: OFF (%s)", why);
 	}
 
+	// v0.30.0: estado de "menu aberto". Menus rapidos (inventario, magia, favoritos, tween) nao contam em combate.
+	volatile LONG	g_frozen = 0;			// 1 = menu aberto e o mod fica parado (devolve tudo ao jogo)
+	volatile LONG	g_repairReq = 0, g_insStopReq = 0;
+	volatile LONG	g_devSeen = 0;			// 0 = ainda nenhum, 1 = teclado/rato, 2 = gamepad (1.o botao depois de carregar o save)
+	const char *	g_menuName = "";
+	int				g_menuSoft = 0;
+
+
 	bool MenuBlocksInput()
 	{
 		__try
@@ -1958,25 +1983,61 @@ namespace
 			MenuManager * mm = MenuManager::GetSingleton();
 			UIStringHolder * ui = UIStringHolder::GetSingleton();
 			if(!mm || !ui) return false;
-			BSFixedString * names[] =
+			struct M { BSFixedString * n; const char * name; int soft; };
+			M ms[] =
 			{
-				&ui->inventoryMenu, &ui->console, &ui->dialogueMenu, &ui->mainMenu, &ui->magicMenu, &ui->tweenMenu,
-				&ui->barterMenu, &ui->giftMenu, &ui->mapMenu, &ui->lockpickingMenu, &ui->statsMenu, &ui->containerMenu,
-				&ui->sleepWaitMenu, &ui->journalMenu, &ui->bookMenu, &ui->favoritesMenu, &ui->loadingMenu
+				{ &ui->inventoryMenu, "inventory", 1 }, { &ui->console, "console", 0 }, { &ui->dialogueMenu, "dialogue", 0 }, { &ui->mainMenu, "main/pause", 0 },
+				{ &ui->magicMenu, "magic", 1 }, { &ui->tweenMenu, "tween", 1 }, { &ui->barterMenu, "barter", 0 }, { &ui->giftMenu, "gift", 0 },
+				{ &ui->mapMenu, "map", 0 }, { &ui->lockpickingMenu, "lockpicking", 0 }, { &ui->statsMenu, "skills/perks", 0 }, { &ui->containerMenu, "container/pickpocket", 0 },
+				{ &ui->sleepWaitMenu, "sleep/wait", 0 }, { &ui->journalMenu, "journal/MCM", 0 }, { &ui->bookMenu, "book", 0 }, { &ui->favoritesMenu, "favorites", 1 },
+				{ &ui->loadingMenu, "loading", 0 }
 			};
-			for(int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); ++i)
-				if(mm->IsMenuOpen(names[i])) return true;
+			bool combat = false, combatKnown = false;
+			for(int i = 0; i < (int)(sizeof(ms) / sizeof(ms[0])); ++i)
+				if(mm->IsMenuOpen(ms[i].n))
+				{
+					if(ms[i].soft && g_cfg.menuFreeze)
+					{
+						if(!combatKnown) { combatKnown = true; PlayerCharacter * pc = Engine::Player(); combat = pc && pc->IsInCombat(); }
+						if(combat) continue;		// em combate os menus rapidos nao congelam o mod
+					}
+					g_menuName = ms[i].name; g_menuSoft = ms[i].soft; return true;
+				}
+			// menus que o SKSE 1.7.3 nao lista como campos: procurados pelo nome
+			static BSFixedString * ex[8]; static const char * const exn[8] = { "LevelUp Menu", "Crafting Menu", "Training Menu", "MessageBoxMenu", "Quantity Menu", "RaceSex Menu", "Tutorial Menu", "Credits Menu" };
+			if(!ex[0]) for(int i = 0; i < 8; ++i) ex[i] = new BSFixedString(exn[i]);
+			for(int i = 0; i < 8; ++i)
+				if(mm->IsMenuOpen(ex[i])) { g_menuName = exn[i]; g_menuSoft = 0; return true; }
 		}
 		__except(EXCEPTION_EXECUTE_HANDLER) { }
 		return false;
 	}
 
-	// v0.26.5: atualiza g_menuGate (chamado na thread do jogo, no maximo de 100 em 100 ms)
+	// v0.30.0: chamado quando o estado de menu muda (abre/fecha)
+	void MenuEdge(bool opened)
+	{
+		g_frozen = (opened && g_cfg.menuFreeze) ? 1 : 0;
+		if(opened && g_cfg.menuFreeze) g_insStopReq = 1;
+		static int s_log = 0;
+		if(s_log < 300)
+		{
+			++s_log;
+			PlayerCharacter * pc = Engine::Player();
+			_MESSAGE("menu: %s %s (frozen %d, lock %d, combat %d, active %d)", opened ? "opened" : "closed", g_menuName, (int)g_frozen, (int)g_lockOwn, (pc && pc->IsInCombat()) ? 1 : 0, (int)g_active);
+		}
+	}
+
+	// v0.26.5: atualiza g_menuGate (no maximo de 100 em 100 ms)
 	bool MenuGateUpdate()
 	{
 		static DWORD s_t = 0;
 		const DWORD n = GetTickCount();
-		if((DWORD)(n - s_t) >= 100) { s_t = n; g_menuGate = MenuBlocksInput() ? 1 : 0; }
+		if((DWORD)(n - s_t) >= 100)
+		{
+			s_t = n;
+			const LONG nv = MenuBlocksInput() ? 1 : 0;
+			if(nv != g_menuGate) { g_menuGate = nv; MenuEdge(nv != 0); }
+		}
 		return g_menuGate != 0;
 	}
 
@@ -2086,13 +2147,7 @@ namespace
 	DWORD			g_camGuardUntil = 0;
 	int				g_camChkN = 0;
 	volatile DWORD	g_liveTick = 0;
-	bool MenuBlockedCached()
-	{
-		static DWORD t = 0; static bool v = false;
-		const DWORD n = GetTickCount();
-		if(n - t >= 100) { t = n; v = MenuBlocksInput(); }
-		return v;
-	}
+	bool MenuBlockedCached() { return MenuGateUpdate(); }
 
 	// v0.28.4: atores em processamento do motor (a mesma lista que o TDM usa): todos os atores carregados, de qualquer celula, hostis ou nao.
 	// ProcessLists = ponteiro fixo em 0x012E32E8 (lido de Game.FindClosestActor, TESV 1.9.32); o array de handles esta em +0x28 e a quantidade em +0x30.
@@ -2299,8 +2354,10 @@ namespace
 	NiPoint3		g_insPos;
 	TESForm *		g_insFx[8] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
 	int				g_insFxTries = 0;
-	struct InsShown { UInt32 id; int col; };
+	struct InsShown { UInt32 id; int col; int lv; DWORD until; };
 	InsShown		g_insShown[96]; int g_insShownN = 0;
+	TESForm *		g_insSpell[2] = { NULL, NULL };		// v0.30.0: feiticos Detect Life (ver atraves das paredes)
+	int				g_insThroughUsed = 0;
 	struct InsLootC { UInt32 id; int val; };
 	InsLootC		g_insLoot[256]; int g_insLootN = 0;
 
@@ -2308,6 +2365,9 @@ namespace
 	typedef void (__thiscall * _EfshStop)(void * processLists, TESObjectREFR * ref, TESForm * shader);
 	typedef void (__thiscall * _AvMod)(void * avo, UInt32 mode, UInt32 av, float v);
 	typedef float (__thiscall * _AvGet)(void * avo, UInt32 av);
+	typedef void * (__thiscall * _GetCaster)(void * src, int slot);
+	typedef void (__thiscall * _CastInit)(void * caster, int a);
+	typedef void (__thiscall * _CastImm)(void * caster, void * spell, int noHitArt, void * target, float effectiveness, int hostileOnly, float magOverride, void * blame);
 
 	bool InsSneaking(PlayerCharacter * p)
 	{
@@ -2330,6 +2390,9 @@ namespace
 		for(int i = 0; i < 8; ++i) { g_insFx[i] = LookupFormByID(((UInt32)mi->modIndex << 24) | (UInt32)(0x801 + i)); if(g_insFx[i]) ++ok; }
 		_MESSAGE("instinct: %d of 8 shaders found in SoftTarget.esp (index %02X, form type of the first: %02X)", ok, (unsigned)mi->modIndex, g_insFx[0] ? (unsigned)g_insFx[0]->formType : 0u);
 		if(ok < 8) { for(int i = 0; i < 8; ++i) g_insFx[i] = NULL; _MESSAGE("instinct: the shaders are missing - replace SoftTarget.esp with the one from this version"); }
+		int sp = 0;
+		for(int i = 0; i < 2; ++i) { g_insSpell[i] = LookupFormByID(((UInt32)mi->modIndex << 24) | (UInt32)(0x820 + i)); if(g_insSpell[i]) ++sp; }
+		_MESSAGE("instinct: %d of 2 see-through spells found (form type of the first: %02X)", sp, g_insSpell[0] ? (unsigned)g_insSpell[0]->formType : 0u);
 	}
 
 	int InsItemValue(TESForm * f)
@@ -2399,29 +2462,39 @@ namespace
 		__except(EXCEPTION_EXECUTE_HANDLER) { static int s = 0; if(s++ < 3) _MESSAGE("instinct: playing the shader raised an exception"); }
 	}
 
+	void InsStopOne(UInt32 id, int col, int lv)
+	{
+		void * pl = *(void **)0x012E32E8;
+		__try
+		{
+			TESForm * f = LookupFormByID(id);
+			TESForm * fx = g_insFx[lv * 4 + col];
+			if(f && pl && fx) ((_EfshStop)0x00754840)(pl, (TESObjectREFR *)f, fx);
+		}
+		__except(EXCEPTION_EXECUTE_HANDLER) { }
+	}
+
 	void InsStopAll(const char * why)
 	{
-		if(g_insShownN > 0)
+		const int shown = g_insShownN;
+		for(int i = 0; i < g_insShownN; ++i) InsStopOne(g_insShown[i].id, g_insShown[i].col, g_insShown[i].lv);
+		// o Detect Life aplica o shader ele mesmo: pára-se qualquer shader do Instinto em todos os atores carregados
+		if(g_insThroughUsed)
 		{
+			PlayerCharacter * player = Engine::Player();
 			void * pl = *(void **)0x012E32E8;
-			// o brilho pode ter sido tocado com os dois niveis: pára-se com os dois
-			for(int i = 0; i < g_insShownN; ++i)
+			if(player && pl)
 			{
-				__try
-				{
-					TESForm * f = LookupFormByID(g_insShown[i].id);
-					if(f && pl)
-						for(int lv = 0; lv < 2; ++lv)
-						{
-							TESForm * fx = g_insFx[lv * 4 + g_insShown[i].col];
-							if(fx) ((_EfshStop)0x00754840)(pl, (TESObjectREFR *)f, fx);
-						}
-				}
-				__except(EXCEPTION_EXECUTE_HANDLER) { }
+				Actor * list[1024];
+				const int n = GatherFarActors(player, list, 0, 1024);
+				for(int i = 0; i < n; ++i)
+					for(int k = 0; k < 8; ++k)
+						__try { if(list[i] && g_insFx[k]) ((_EfshStop)0x00754840)(pl, (TESObjectREFR *)list[i], g_insFx[k]); }
+						__except(EXCEPTION_EXECUTE_HANDLER) { }
 			}
-			_MESSAGE("instinct: OFF (%s), %d highlights removed", why, g_insShownN);
+			g_insThroughUsed = 0;
 		}
-		else _MESSAGE("instinct: OFF (%s)", why);
+		_MESSAGE("instinct: OFF (%s), %d shader highlights removed", why, shown);
 		g_insShownN = 0; g_insActive = 0; g_insTail = 0;
 	}
 
@@ -2444,11 +2517,35 @@ namespace
 		return ok;
 	}
 
+	// v0.30.0: lanca o feiticeiro Detect Life em si proprio; a magnitude e o alcance em pes (1 pe = 21.3 unidades)
+	bool InsCast(PlayerCharacter * player, int lv, float range)
+	{
+		TESForm * spell = g_insSpell[lv];
+		if(!spell) return false;
+		static int s_fail = 0, s_ok = 0;
+		__try
+		{
+			void ** vt = *(void ***)player;
+			void * caster = ((_GetCaster)vt[0x170 / 4])((void *)player, 3);
+			if(!caster) { if(s_fail++ < 3) _MESSAGE("instinct: the spell caster was not available"); return false; }
+			((_CastInit)0x00660DC0)(caster, 0);
+			void ** cvt = *(void ***)caster;
+			((_CastImm)cvt[1])(caster, spell, 0, (void *)player, 1.0f, 0, range / 21.3f, (void *)player);
+			g_insThroughUsed = 1;
+			if(s_ok++ < 5) _MESSAGE("instinct: Detect Life cast (range %.0f units, magnitude %.0f)", range, range / 21.3f);
+			return true;
+		}
+		__except(EXCEPTION_EXECUTE_HANDLER) { if(s_fail++ < 3) _MESSAGE("instinct: casting Detect Life raised an exception - see-through disabled for this session"); g_cfg.insThrough = 0; return false; }
+	}
+
 	void InsScan(PlayerCharacter * player, float range)
 	{
 		Actor * list[1024];
 		const int n = GatherFarActors(player, list, 0, 1024);
 		const NiPoint3 me = Engine::Position(player);
+		const DWORD now = GetTickCount();
+		const int lv = g_cfg.insBright ? 1 : 0;
+		const bool through = g_cfg.insThrough && g_insSpell[lv];
 		struct Cand { Actor * a; float d; int col; };
 		Cand best[96]; int bn = 0; int cnt[4] = { 0, 0, 0, 0 };
 		for(int i = 0; i < n; ++i)
@@ -2479,15 +2576,35 @@ namespace
 			best[pos].a = a; best[pos].d = d; best[pos].col = col;
 			if(bn < 96) ++bn;
 		}
-		g_insShownN = 0;
+		if(through) InsCast(player, lv, range);
+		// v0.30.0: lista persistente. Com o Detect Life so os de muito loot (laranja) levam shader; senao todos.
+		InsShown nw[96]; int nn = 0;
 		for(int i = 0; i < bn; ++i)
 		{
-			InsPlay((TESObjectREFR *)best[i].a, best[i].col, 1.6f);
-			g_insShown[g_insShownN].id = best[i].a->formID; g_insShown[g_insShownN].col = best[i].col; ++g_insShownN;
 			++cnt[best[i].col];
+			if(through && best[i].col != 1) continue;
+			const UInt32 id = best[i].a->formID;
+			InsShown e; e.id = id; e.col = best[i].col; e.lv = lv; e.until = now + 2400;
+			int j = 0;
+			for(; j < g_insShownN; ++j) if(g_insShown[j].id == id) break;
+			if(j < g_insShownN)
+			{
+				if(g_insShown[j].col == e.col && g_insShown[j].lv == lv && (LONG)(g_insShown[j].until - now) > 900) e.until = g_insShown[j].until;		// ainda dura: nao se sobrepoe
+				else
+				{
+					if(g_insShown[j].col != e.col || g_insShown[j].lv != lv) InsStopOne(id, g_insShown[j].col, g_insShown[j].lv);
+					InsPlay((TESObjectREFR *)best[i].a, e.col, 2.4f);
+				}
+				g_insShown[j].id = 0;		// marcado como mantido
+			}
+			else InsPlay((TESObjectREFR *)best[i].a, e.col, 2.4f);
+			if(nn < 96) nw[nn++] = e;
 		}
+		for(int j = 0; j < g_insShownN; ++j) if(g_insShown[j].id) InsStopOne(g_insShown[j].id, g_insShown[j].col, g_insShown[j].lv);		// saiu da lista
+		for(int i = 0; i < nn; ++i) g_insShown[i] = nw[i];
+		g_insShownN = nn;
 		static int s_log = 0;
-		if(s_log < 60) { ++s_log; _MESSAGE("instinct: range %.0f, %d actors in the list, %d highlighted (green %d, orange %d, red %d, white %d)", range, n, bn, cnt[0], cnt[1], cnt[2], cnt[3]); }
+		if(s_log < 60) { ++s_log; _MESSAGE("instinct: range %.0f, %d actors in the list, %d listed (green %d, orange %d, red %d, white %d), see-through %s, %d with a shader", range, n, bn, cnt[0], cnt[1], cnt[2], cnt[3], through ? "on" : "off", nn); }
 	}
 
 	void InsStart(PlayerCharacter * player, DWORD now)
@@ -2506,6 +2623,7 @@ namespace
 	{
 		PlayerCharacter * player = Engine::Player();
 		if(!player) return;
+		if(g_insStopReq) { g_insStopReq = 0; if(g_insActive || g_insShownN || g_insThroughUsed) InsStopAll("menu or repair"); return; }
 		if(g_insArmed && !g_insFired)
 		{
 			if(!InsSneaking(player)) { g_insArmed = 0; return; }
@@ -2543,8 +2661,22 @@ namespace
 			float t = g_insPulse / 3.0f; if(t > 1.0f) t = 1.0f;
 			InsScan(player, mn + (mx - mn) * t);
 			++g_insPulse;
-			g_insNext = now + 1000;
+			g_insNext = now + 800;
 		}
+	}
+
+	// v0.30.0: dispositivo de entrada. Automatico = o 1.o botao carregado depois de carregar o save; o outro dispositivo fica sem efeito no mod.
+	inline bool DeviceAllows(UInt32 dev)
+	{
+		int want = g_cfg.inputDevice ? g_cfg.inputDevice : (int)g_devSeen;
+		if(!want) return true;
+		return (want == 2) == (dev == 2);
+	}
+	inline void DeviceDetect(UInt32 dev, bool pressNow)
+	{
+		if(g_cfg.inputDevice || g_devSeen || !pressNow || !g_gameLive || g_menuGate) return;
+		g_devSeen = (dev == 2) ? 2 : 1;
+		_MESSAGE("input: device detected automatically - %s", dev == 2 ? "gamepad" : "keyboard and mouse");
 	}
 
 	class InsTask : public TaskDelegate
@@ -4337,6 +4469,12 @@ namespace
 				g_envRetryAt = 0; InterlockedExchange(&g_envDead, 0);
 				_MESSAGE("env: the sensors restarted (attempt %d)", (int)g_envFailN);
 			}
+			{
+				// v0.30.0: mod desligado ou menu aberto: os sensores param e os globais voltam ao neutro
+				static bool s_idle = false;
+				if(!g_cfg.enabled || g_frozen) { if(!s_idle && g_gameLive) { s_idle = true; EnvZero(); } continue; }
+				s_idle = false;
+			}
 			if(g_envDead || !g_cfg.envProbe || !g_gameLive || !g_taskIface) continue;
 			if(InterlockedExchange(&g_envQueued, 1) == 0) g_taskIface->AddTask(new EnvTask());
 		}
@@ -4382,6 +4520,7 @@ namespace
 		{
 			Sleep(g_envG[kEnvJump] ? 30 : 100);		// v0.28.0: nenhuma animacao usa o salto: acorda menos
 			if(!g_gameLive || g_envDead || !g_envG[kEnvJump]) continue;
+			if(!g_cfg.enabled || g_frozen) continue;
 			if(g_cfg.envProbe) CoverTrack(GetTickCount());
 			if(!g_cfg.envJump || !g_cfg.envProbe) { if(latched) { latched = false; EnvSet(kEnvJump, 0.0f); } continue; }
 			int st = -1;
@@ -4460,7 +4599,7 @@ namespace
 			Sleep((dmkOn || ktOn) ? 8 : 50);
 			const DWORD now = GetTickCount();
 			int dir = 0, cam = 0;
-			if(g_cfg.enabled && g_gameLive && ((dmkOn && g_dmkReady && g_taskIface) || ktOn))
+			if(g_cfg.enabled && !g_frozen && g_gameLive && ((dmkOn && g_dmkReady && g_taskIface) || ktOn))
 			{
 				DmkCompute(now, &dir, &cam, &camVal, &camTick);
 			}
@@ -5966,6 +6105,50 @@ namespace
 		}
 	}
 
+	// v0.30.0: devolve tudo ao jogo (usado ao desligar/reparar no MCM e quando o mod e desligado)
+	void DoRepair(const char * why)
+	{
+		_MESSAGE("repair: %s - handing everything back to the game", why);
+		if(g_lockOwn) LockOff("repair");
+		g_active = 0; g_fastHold = 0; g_mvWant = 0; g_sprintOn = 0;
+		g_insStopReq = 1; InsQueue();
+		EnvZero();
+		g_dmkDir = 0; g_dmkCam = 0;
+		if(g_taskIface && !g_dmkPending) { g_dmkPending = 1; g_dmkQueuedAt = GetTickCount(); g_taskIface->AddTask(new DmkTask(0, 0)); }
+	}
+
+	void RepairRequest() { g_repairReq = 1; }
+
+	// Fecha o diario/MCM (ESC ate o menu do diario deixar de estar aberto, no maximo 5 vezes)
+	DWORD WINAPI CloseMenusThread(LPVOID)
+	{
+		Sleep(900);
+		for(int i = 0; i < 5; ++i)
+		{
+			bool open = false;
+			__try
+			{
+				MenuManager * mm = MenuManager::GetSingleton();
+				UIStringHolder * ui = UIStringHolder::GetSingleton();
+				open = mm && ui && mm->IsMenuOpen(&ui->journalMenu);
+			}
+			__except(EXCEPTION_EXECUTE_HANDLER) { open = false; }
+			if(!open || !GameHasFocus()) break;
+			TapKey(1);		// ESC
+			Sleep(550);
+		}
+		return 0;
+	}
+	void CloseMenusStart()
+	{
+		static volatile LONG s_busy = 0;
+		if(InterlockedExchange(&s_busy, 1)) return;
+		HANDLE h = CreateThread(NULL, 0, CloseMenusThread, NULL, 0, NULL);
+		if(h) CloseHandle(h);
+		Sleep(0);
+		s_busy = 0;
+	}
+
 	DWORD WINAPI TurnThread(LPVOID)
 	{
 		double lastQ = QpcSec();
@@ -5987,9 +6170,15 @@ namespace
 			lastQ = nowQ;
 			if(dt < 0.0f) dt = 0.0f;
 			if(dt > 0.1f) dt = 0.1f;
-			if(g_gameLive) FrameQueue();
+			if(g_gameLive && g_cfg.enabled) FrameQueue();
 
 			// v0.16.2: mod desligado no MCM, jogo ainda a carregar ou menu aberto: nao se mexe em nada.
+			{
+				static bool s_repaired = true;
+				if(g_gameLive && !g_cfg.enabled && !s_repaired) { s_repaired = true; DoRepair("mod turned off"); }
+				if(g_cfg.enabled) s_repaired = false;
+				if(g_repairReq) { g_repairReq = 0; DoRepair("requested in the menu"); }
+			}
 			if(!g_cfg.enabled || !g_gameLive || (now - g_liveTick) < 1500)
 			{
 				if(g_lockOwn) LockOff(g_cfg.enabled ? "game not ready" : "mod turned off");
@@ -5997,7 +6186,7 @@ namespace
 				Sleep(50);
 				continue;
 			}
-			if(MenuBlockedCached()) { g_fastHold = 0; g_mvWant = 0; g_perfLast = 0; continue; }
+			if(MenuBlockedCached()) { g_fastHold = 0; g_mvWant = 0; g_perfLast = 0; if(g_insStopReq) InsQueue(); continue; }
 			if(AIDrivenCached())
 			{
 				if(g_lockOwn) LockOff("the game took control of the player");
@@ -6075,7 +6264,7 @@ namespace
 
 			// Lock-on proprio: valida o alvo e calcula o ponto de mira.
 			if(g_lockOwn) SafeLockTick(player, now);
-			if(g_insArmed || g_insActive) InsQueue();
+			if(g_insArmed || g_insActive || g_insStopReq) InsQueue();
 
 			// Durante a sessao o alvo mais proximo e reavaliado aqui, mesmo sem carregar em nada.
 			if(g_active && !g_lockOwn && !g_cfg.logOnly && now - lastRetarget >= (DWORD)g_cfg.retargetMs)
@@ -6796,6 +6985,7 @@ namespace
 			{
 				if(e->eventType == InputEvent::kEventType_MouseMove)
 				{
+					if(!DeviceAllows(1)) continue;
 					// Movimento do rato (o lock suave cede). Os deslocamentos estao em +0x18 / +0x1C (como no ThumbstickEvent).
 					const SInt32 mx = *(SInt32 *)((UInt8 *)e + 0x18), my = *(SInt32 *)((UInt8 *)e + 0x1C);
 					static int mouseLogged = 0;
@@ -6816,6 +7006,7 @@ namespace
 				}
 				if(e->eventType == InputEvent::kEventType_Thumbstick)
 				{
+					if(!DeviceAllows(2)) continue;
 					g_padTick = GetTickCount();
 					if(*(UInt32 *)((UInt8 *)e + 0x14) == 0x0C)			// analogico direito
 					{
@@ -6829,6 +7020,8 @@ namespace
 				if(e->eventType != InputEvent::kEventType_Button) continue;
 
 				ButtonEvent * button = (ButtonEvent *)e;
+				DeviceDetect((UInt32)e->deviceType, *(float *)&button->flags != 0.0f && button->timer == 0.0f);
+				if(!DeviceAllows((UInt32)e->deviceType)) continue;
 				if(e->deviceType == 2) g_padTick = GetTickCount(); else if(e->deviceType == 0) g_kbmTick = GetTickCount();
 				const float value = *(float *)&button->flags;
 				const bool held = (value != 0.0f);
@@ -6853,7 +7046,7 @@ namespace
 				}
 				// v0.29.0 Instinto: furtivo + manter a tecla do lock; um toque curto continua a ligar o lock (decidido ao largar)
 				bool insConsumed = false;
-				if(g_cfg.insEnabled)
+				if(g_cfg.insEnabled && !g_frozen)
 				{
 					const bool isLockKey = MatchKey((UInt32)e->deviceType, (int)button->keyMask, g_cfg.lockKey) || (g_cfg.lockPadButton == 1 && e->deviceType == 2 && button->keyMask == 0x0080);
 					if(isLockKey)
@@ -7028,6 +7221,7 @@ namespace
 			case SKSEMessagingInterface::kMessage_PostLoadGame:
 			case SKSEMessagingInterface::kMessage_NewGame:
 				g_liveTick = GetTickCount();
+				g_devSeen = 0;
 				g_gameLive = 1;
 				_MESSAGE("game loaded - the mod is now active");
 				break;

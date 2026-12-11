@@ -23,7 +23,7 @@ bool[] bopen		; which blocks are open (saved with the game)
 int lang		; 0 = English, 1 = Portugues
 
 int Function GetVersion()
-	return 25
+	return 26
 EndFunction
 
 Function InitBlocks()
@@ -109,6 +109,11 @@ string[] Function MenuChoices(int menuId)
 		r[0] = T("Off", "Desligado")
 		r[1] = T("Always", "Sempre")
 		r[2] = T("Only in combat", "Só em combate")
+	elseIf menuId == 16
+		r = new string[3]
+		r[0] = T("Automatic", "Automático")
+		r[1] = T("Keyboard and mouse", "Teclado e rato")
+		r[2] = T("Gamepad", "Gamepad")
 	elseIf menuId == 13
 		r = new string[4]
 		r[0] = T("None", "Nenhum")
@@ -211,7 +216,7 @@ EndFunction
 Function MasterRow()
 	int f = sFlag
 	sFlag = OPTION_FLAG_NONE
-	AddToggleRow("Enabled", Gold(T("SoftTarget LE: ON / OFF", "SoftTarget LE: LIGADO / DESLIGADO")), 1.0, T("Turns the whole mod on or off. While off, the other options are greyed out.", "Liga ou desliga o mod inteiro. Desligado, as outras opções ficam cinzentas."))
+	AddButtonRow("@off", Gold(T("SoftTarget LE: ON", "SoftTarget LE: LIGADO")), T("[Turn off / repair]", "[Desligar / reparar]"), T("Turns the mod off and hands everything back to the game (camera, movement, jump height, sensors, highlights). While it is off the menu shows only the option to turn it back on. Asks for confirmation first.", "Desliga o mod e devolve tudo ao jogo (câmera, movimento, altura do salto, sensores, realces). Enquanto estiver desligado o menu mostra só a opção de o ligar. Pede confirmação antes."))
 
 	AddMenuRow("Language", T("Menu language", "Idioma do menu"), 1, 0.0, T("Language of this menu. Page names update the next time you open the menu.", "Idioma deste menu. Os nomes das páginas mudam na próxima vez que abrir o menu."))
 	AddToggleRow("MenuAdvanced", T("Show advanced options", "Mostrar opções avançadas"), 0.0, T("Off: each page shows only the main options. On: every option is shown.", "Desligado: cada página mostra só as opções principais. Ligado: mostra todas as opções."))
@@ -277,11 +282,11 @@ Function AddMenuRow(string key, string label, int menuId, float def, string info
 	ocount += 1
 	npos += 1
 	okey[i] = key
-	okind[i] = 3
+	okind[i] = 7
 	omenu[i] = menuId
 	odef[i] = def
 	oinfo[i] = info
-	oid[i] = AddMenuOption(label, ChoiceText(menuId, SoftTargetNative.GetInt(key)), sFlag)
+	oid[i] = AddTextOption(label, ChoiceText(menuId, SoftTargetNative.GetInt(key)), sFlag)
 EndFunction
 
 Function AddKeyRow(string key, string label, string info)
@@ -335,6 +340,10 @@ Event OnPageReset(string a_page)
 
 	npos = 0
 	SetCursorFillMode(TOP_TO_BOTTOM)
+	if !SoftTargetNative.GetBool("Enabled")
+		PageOff()
+		return
+	endIf
 	if SoftTargetNative.GetBool("Enabled")
 		sFlag = OPTION_FLAG_NONE
 	else
@@ -436,6 +445,12 @@ string Function FoundText(int mask, int bit)
 		return T("found", "encontrado")
 	endIf
 	return T("not found", "não encontrado")
+EndFunction
+
+Function PageOff()
+	sFlag = OPTION_FLAG_NONE
+	AddStatusRow(Gold(T("SoftTarget LE: OFF", "SoftTarget LE: DESLIGADO")), T("Everything is back to the game defaults.", "Tudo voltou ao padrão do jogo."), T("The mod does nothing while it is off.", "O mod não faz nada enquanto estiver desligado."))
+	AddButtonRow("@on", T("Turn the mod on", "Ligar o mod"), T("[Turn on]", "[Ligar]"), T("Turns SoftTarget LE back on. Its options come back.", "Volta a ligar o SoftTarget LE. As opções voltam a aparecer."))
 EndFunction
 
 Function PageGeneral()
@@ -548,6 +563,7 @@ Function PageInstinct()
 	AddToggleRow("InstinctEnabled", T("Instinct", "Instinto"), 1.0, T("In Sneak, hold the lock key (F, or R3 on the gamepad) to highlight living things around you: green = neutral and essential, orange = lots of loot, red = enemies, white = corpses with loot. A short press still toggles the lock. The shaders are in SoftTarget.esp.", "Em furtivo, mantenha a tecla do lock (F, ou R3 no gamepad) para realçar os seres vivos à volta: verde = neutros e essenciais, laranja = muito loot, vermelho = inimigos, branco = cadáveres com loot. Um toque curto continua a ligar o lock. Os shaders estão no SoftTarget.esp."))
 	AddMenuRow("InstinctMode", T("Mode", "Modo"), 14, 1.0, T("Only while held: it goes off when you let go of the key. Held + tail: it stays a short time after you let go (see Tail). Toggle: hold to turn it on, press the key again to turn it off.", "Só enquanto seguro: apaga ao largar a tecla. Seguro + cauda: fica um pouco depois de largar (ver Cauda). Toggle: segure para ligar e carregue de novo na tecla para desligar."))
 	AddMenuRow("InstinctBrightness", T("Brightness", "Brilho"), 15, 1.0, T("How strong the highlight is. Both levels are soft: 10% or 20%.", "Quão forte é o realce. Os dois níveis são suaves: 10% ou 20%."))
+	AddToggleRow("InstinctThroughWalls", T("See through walls (experimental)", "Ver através das paredes (experimental)"), 1.0, T("Uses a Detect Life spell from SoftTarget.esp: living things glow through walls (red enemies, green others). Off: only what is in view is highlighted.", "Usa um feitiço Detect Life do SoftTarget.esp: os seres vivos brilham através das paredes (vermelho inimigos, verde os outros). Desligado: só se realça o que está à vista."))
 	AddMenuRow("InstinctCostType", T("Cost: resource", "Custo: recurso"), 13, 1.0, T("Resource drained while the Instinct is on.", "Recurso gasto enquanto o Instinto estiver ligado."))
 	AddSliderRow("InstinctCost", T("Cost per second", "Custo por segundo"), 0, 100, 1, 6, 1.0, 1, "{0}", T("Amount drained every second, without pauses, while the Instinct is on. 0 = free. It turns off when the resource runs out.", "Quantidade gasta a cada segundo, sem pausas, enquanto o Instinto estiver ligado. 0 = grátis. Desliga quando o recurso acaba."))
 	endIf
@@ -775,6 +791,34 @@ Function PageEnv()
 EndFunction
 
 ; ---- events
+; click-to-change row: every click goes to the next choice (no dialog window)
+Function CycleRow(int i, int a_option)
+	string[] ch = MenuChoices(omenu[i])
+	int n = ch.Length
+	if n < 1
+		return
+	endIf
+	int cur = SoftTargetNative.GetInt(okey[i])
+	int nxt = (cur + 1) % n
+	if okey[i] == "DotSkin"
+		int have = SoftTargetNative.Status(4)
+		int guard = 0
+		while guard < n && ((nxt == 2 && !HasBit(have, 1)) || (nxt == 3 && !HasBit(have, 2)))
+			nxt = (nxt + 1) % n
+			guard += 1
+		endWhile
+	endIf
+	SoftTargetNative.SetInt(okey[i], nxt)
+	if okey[i] == "Language"
+		lang = nxt
+		ForcePageReset()
+	elseIf okey[i] == "ProfileMode"
+		ForcePageReset()
+	else
+		SetTextOptionValue(a_option, ChoiceText(omenu[i], nxt))
+	endIf
+EndFunction
+
 Event OnOptionSelect(int a_option)
 	int i = FindRow(a_option)
 	if i < 0
@@ -790,6 +834,8 @@ Event OnOptionSelect(int a_option)
 	elseIf okind[i] == 6
 		bopen[omenu[i]] = !bopen[omenu[i]]
 		ForcePageReset()
+	elseIf okind[i] == 7
+		CycleRow(i, a_option)
 	elseIf okind[i] == 5
 		if okey[i] == "@save"
 			SoftTargetNative.SaveProfile()
@@ -804,6 +850,19 @@ Event OnOptionSelect(int a_option)
 			SoftTargetNative.LearnMovement()
 			SetTextOptionValue(a_option, T("[Waiting...]", "[A aguardar...]"))
 			ShowMessage(T("Close the menu now. In the game press W, A, S, D one at a time (hold each for 1-2 seconds, repeat for about 15 seconds). The result is saved in the ini. Run it again if the movement is wrong.", "Feche o menu agora. No jogo carregue W, A, S, D um de cada vez (segure cada um 1-2 segundos, repita durante cerca de 15 segundos). O resultado fica guardado no ini. Repita se o movimento ficar errado."), false)
+		elseIf okey[i] == "@off"
+			if ShowMessage(T("Turn SoftTarget LE off and repair? The mod stops, gives the camera, movement and jump height back to the game and removes its highlights. The menu closes. You can turn it back on from this menu.", "Desligar e reparar o SoftTarget LE? O mod pára, devolve ao jogo a câmera, o movimento e a altura do salto e remove os realces. O menu fecha. Pode voltar a ligá-lo neste menu."), true, T("Turn off", "Desligar"), T("Cancel", "Cancelar"))
+				SoftTargetNative.SetBool("Enabled", false)
+				SoftTargetNative.Repair()
+				UnregisterForUpdate()
+				needRefresh = false
+				Debug.Notification(T("SoftTarget LE: turned off and repaired - everything is back to vanilla. Closing the menu...", "SoftTarget LE: desligado e reparado - tudo voltou ao vanilla. A fechar o menu..."))
+				SoftTargetNative.CloseMenus()
+			endIf
+		elseIf okey[i] == "@on"
+			SoftTargetNative.SetBool("Enabled", true)
+			Debug.Notification(T("SoftTarget LE: turned on.", "SoftTarget LE: ligado."))
+			ForcePageReset()
 		elseIf okey[i] == "@reset"
 			if ShowMessage(T("Restore all SoftTarget options to the factory values?", "Repor todas as opções do SoftTarget para os valores de fábrica?"), true, T("Reset", "Repor"), T("Cancel", "Cancelar"))
 				SoftTargetNative.ResetDefaults()
@@ -825,9 +884,9 @@ Event OnOptionDefault(int a_option)
 	elseIf okind[i] == 2
 		StoreSlider(i, odef[i] * oscale[i])
 		SetSliderOptionValue(a_option, ShownValue(i), ofmt[i])
-	elseIf okind[i] == 3
+	elseIf okind[i] == 7
 		SoftTargetNative.SetInt(okey[i], odef[i] as int)
-		SetMenuOptionValue(a_option, ChoiceText(omenu[i], odef[i] as int))
+		SetTextOptionValue(a_option, ChoiceText(omenu[i], odef[i] as int))
 	elseIf okind[i] == 4
 		SoftTargetNative.SetInt(okey[i], 0)
 		SetKeyMapOptionValue(a_option, 0)

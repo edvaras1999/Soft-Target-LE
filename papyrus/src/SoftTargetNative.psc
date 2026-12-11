@@ -28,3 +28,9 @@ Function SaveProfile() global native
 int Function LoadProfile() global native
 
 Function LearnMovement() global native
+
+; Turns the mod off and hands everything back to the game (the menu calls it after confirmation).
+Function Repair() global native
+
+; Closes the journal / mod menu (ESC presses) after turning the mod off.
+Function CloseMenus() global native

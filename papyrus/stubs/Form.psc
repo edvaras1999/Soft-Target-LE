@@ -4,3 +4,4 @@ Scriptname Form Hidden
 Function RegisterForSingleUpdate(float afInterval) native
 Event OnUpdate()
 EndEvent
+Function UnregisterForUpdate() native
