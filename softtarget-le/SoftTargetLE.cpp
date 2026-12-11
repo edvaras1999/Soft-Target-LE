@@ -1976,6 +1976,15 @@ namespace
 	int				g_menuSoft = 0;
 
 
+	static const char * const kExtraMenuNames[8] = { "LevelUp Menu", "Crafting Menu", "Training Menu", "MessageBoxMenu", "Quantity Menu", "RaceSex Menu", "Tutorial Menu", "Credits Menu" };
+	// criado uma vez, fora de qualquer __try (um construtor nao pode estar numa funcao com __try)
+	static BSFixedString ** ExtraMenuNames()
+	{
+		static BSFixedString * ex[8];
+		if(!ex[0]) for(int i = 0; i < 8; ++i) ex[i] = new BSFixedString(kExtraMenuNames[i]);
+		return ex;
+	}
+
 	bool MenuBlocksInput()
 	{
 		__try
@@ -2004,10 +2013,9 @@ namespace
 					g_menuName = ms[i].name; g_menuSoft = ms[i].soft; return true;
 				}
 			// menus que o SKSE 1.7.3 nao lista como campos: procurados pelo nome
-			static BSFixedString * ex[8]; static const char * const exn[8] = { "LevelUp Menu", "Crafting Menu", "Training Menu", "MessageBoxMenu", "Quantity Menu", "RaceSex Menu", "Tutorial Menu", "Credits Menu" };
-			if(!ex[0]) for(int i = 0; i < 8; ++i) ex[i] = new BSFixedString(exn[i]);
+			BSFixedString ** ex = ExtraMenuNames();
 			for(int i = 0; i < 8; ++i)
-				if(mm->IsMenuOpen(ex[i])) { g_menuName = exn[i]; g_menuSoft = 0; return true; }
+				if(ex[i] && mm->IsMenuOpen(ex[i])) { g_menuName = kExtraMenuNames[i]; g_menuSoft = 0; return true; }
 		}
 		__except(EXCEPTION_EXECUTE_HANDLER) { }
 		return false;
