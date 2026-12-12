@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.31.0 (sem Instinto; interruptor geral e reparar; dispositivo de entrada; menus congelam o mod; MCM por cliques)"
+#define PLUGIN_VERSION_STR	"0.31.1 (arco com lock sem deriva da camera; sensores so apos a 1a medicao; cache do OAR na pasta do mod)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -3129,6 +3129,7 @@ namespace
 		else { g_envModIdx = -1; _MESSAGE("env: SoftTargetEnv.esp is not loaded (the environment globals are not written; install it for the RaySense-style packs)"); }
 	}
 
+	void EnvZero();
 	void EnvResolveForms()
 	{
 		if(g_envResolved || g_envModIdx < 0) return;
@@ -3141,6 +3142,7 @@ namespace
 		}
 		++s_tries;
 		if(ok > 0 || s_tries >= 50) g_envResolved = 1;
+		if(ok > 0) EnvZero();		// v0.31.1: valores gravados no save (Cover_X_to_Y ligados, etc.) nao valem para esta sessao
 		if(ok > 0 || s_tries == 1 || s_tries == 50) _MESSAGE("env: %d of %d globals found in SoftTargetEnv.esp (attempt %d)", ok, (int)kEnvN, s_tries);
 	}
 
@@ -3234,13 +3236,18 @@ namespace
 	}
 
 	static void EnvRestoreJump();
+	// v0.31.1: as paredes so valem depois da 1a medicao (antes, a estrutura vazia lia 0 = encostado a parede e ligava o idle da parede ao carregar o save)
+	static volatile LONG g_wallsValid = 0;
+
 	void EnvZero()
 	{
+		g_wallsValid = 0;
 		EnvRestoreJump();
 		for(int i = 0; i <= 10; ++i) EnvSet(i, 0.0f);
 		EnvSet(kEnvWallFL, 999.0f); EnvSet(kEnvWallFR, 999.0f); EnvSet(6, 999.0f); EnvSet(7, 999.0f); EnvSet(8, 999.0f);
 		EnvSet(kEnvTypeL, 0.0f); EnvSet(kEnvTypeR, 0.0f); EnvSet(kEnvOnBeam, 0.0f);
 		EnvSet(34, 0.0f); EnvSet(35, 0.0f);
+		for(int i = 18; i < 34; ++i) EnvSet(i, 0.0f);		// v0.31.1: Cover_X_to_Y tambem (ficavam ligados ao desligar/reparar e ao carregar um save gravado com eles ligados)
 		g_envObsH = 0.0f; g_envOnBeam = 0; g_envEdgeZone = 0; g_leapOn = 0; g_guardMask = 0; g_envRawH = 0.0f; g_envFwdD = -1.0f;
 	}
 
@@ -3359,11 +3366,22 @@ namespace
 		char d[MAX_PATH], d2[MAX_PATH];
 		_snprintf_s(d, sizeof(d), _TRUNCATE, "%s\\Data\\Meshes\\Actors\\Character\\animations\\OpenAnimationReplacer", exe);
 		_snprintf_s(d2, sizeof(d2), _TRUNCATE, "%s\\Data\\Meshes\\Actors\\Character\\_1stperson\\animations\\OpenAnimationReplacer", exe);
-		// v0.31.0: cache em Documentos\My Games\Skyrim\SKSE (fora do Data/MO2). Passo 1: so assinatura (listagem de pastas, sem ler ficheiros).
+		// v0.31.0: cache do resultado (v0.31.1: ao lado da DLL). Passo 1: so assinatura (listagem de pastas, sem ler ficheiros).
 		char cachePath[MAX_PATH]; cachePath[0] = 0;
-		char docs[MAX_PATH];
-		if(SUCCEEDED(SHGetFolderPathA(NULL, CSIDL_PERSONAL, NULL, 0, docs)))
-			_snprintf_s(cachePath, sizeof(cachePath), _TRUNCATE, "%s\\My Games\\Skyrim\\SKSE\\SoftTargetLE_oar.cache", docs);
+		{
+			// v0.31.1: a cache fica ao lado da DLL (pasta do mod, Data\\SKSE\\Plugins). O pacote traz o ficheiro vazio: assim o MO2 escreve-o na pasta do mod e nao no Overwrite.
+			HMODULE self = NULL;
+			if(GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&s_scanSig, &self) && self)
+			{
+				char dll[MAX_PATH];
+				const DWORD n = GetModuleFileNameA(self, dll, MAX_PATH);
+				if(n > 0 && n < MAX_PATH)
+				{
+					char * sl = strrchr(dll, '\\');
+					if(sl) { *(sl + 1) = 0; _snprintf_s(cachePath, sizeof(cachePath), _TRUNCATE, "%sSoftTargetLE_oar.cache", dll); }
+				}
+			}
+		}
 		int filesSig = 0, dummyHits = 0; UInt32 dummyMask = 0;
 		s_scanSig = 1469598103934665603ULL; s_hashOnly = true;
 		EnvScanDir(d, &dummyMask, &dummyHits, &filesSig, 0);
@@ -3949,6 +3967,7 @@ namespace
 		}
 		EnvSet(6, g_es.wall[0]); EnvSet(kEnvWallFL, g_es.wall[1]); EnvSet(kEnvWallFR, g_es.wall[2]); EnvSet(7, g_es.wall[3]); EnvSet(8, g_es.wall[4]);
 		EnvSet(kEnvTypeL, g_es.wtype[3]); EnvSet(kEnvTypeR, g_es.wtype[4]);
+		g_wallsValid = 1;
 		// v0.26.0: junto a uma parede o tipo do obstaculo a frente vem da propria parede (a Wall Leaning exige estatico/porta/arvore)
 		if(g_es.wall[0] <= 60.0f && g_es.wtype[0] != 0.0f && g_envHeldType == 0.0f) EnvSet(0, g_es.wtype[0]);
 	}
@@ -4167,7 +4186,7 @@ namespace
 	static void CoverTrack(DWORD now)
 	{
 		static int s_cur = -1; static DWORD s_nowall = 0; static bool s_any = false;
-		if(!g_envG[18] || !(g_envNeed & kNeedWall)) return;
+		if(!g_envG[18] || !(g_envNeed & kNeedWall) || !g_wallsValid) return;
 		bool wall = false;
 		for(int i = 0; i < 5; ++i) if(g_es.wall[i] <= 100.0f) wall = true;
 		if(!wall)
@@ -6394,10 +6413,13 @@ namespace
 							{
 								// v0.16.4: mesma previsao no eixo vertical (cp positivo = olhar para baixo).
 								static float s_rayU = 1000.0f, s_ru0 = 0.0f, s_cp0 = 0.0f; static bool s_haveP = false;
+								// v0.31.1: anti-windup. Base do puxao (inclinacao e direcao da camera quando o arco e puxado); ver abaixo.
+								static bool s_adNew = true, s_adFrozen = false; static float s_adCp0 = 0.0f, s_adRay0 = 0.0f;
 								const float hr = sqrtf(dd[0] * dd[0] + dd[1] * dd[1]);
 								const float rayUp = atan2f(dd[2], hr > 0.0001f ? hr : 0.0001f);
-								if(g_snapReset) { s_haveP = false; g_snapReset = false; }
+								if(g_snapReset) { s_haveP = false; g_snapReset = false; s_adNew = true; }
 								if(!s_haveP || fabsf(rayUp - s_rayU) >= 0.00002f) { s_rayU = rayUp; s_ru0 = rayUp; s_cp0 = cp; s_haveP = true; }
+								if(s_adNew) { s_adNew = false; s_adFrozen = false; s_adCp0 = cp; s_adRay0 = rayUp; }
 								const float predUp = s_ru0 - (cp - s_cp0);
 								const float aimUp = -want;
 								g_ctrErrPitch = aimUp - predUp;
@@ -6410,6 +6432,29 @@ namespace
 									}
 								}
 								want = cp - (aimUp - predUp);
+								{
+									// v0.31.1: com o arco puxado o jogo deixa de seguir a inclinacao que escrevemos (no log: +10 a +45 graus de comando moviam a camera
+									// so 3 a 6 graus), o erro nunca fechava e a correcao subia ate ao maximo (63 graus). Agora: (1) so se corrige enquanto a camera
+									// responde (ganho observado >= 0.30 depois de 4 graus de comando); se nao responde, mantem-se; (2) nunca mais de 8 graus para
+									// cada lado da inclinacao do inicio do puxao. Ao largar, o caminho normal (absoluto) volta sozinho.
+									const float dcp = cp - s_adCp0;
+									if(!s_adFrozen && fabsf(dcp) > 0.07f)
+									{
+										const float gain = -(rayUp - s_adRay0) / dcp;
+										if(gain < 0.30f)
+										{
+											s_adFrozen = true;
+											static int s_adLog = 0; if(s_adLog < 20) { ++s_adLog; _MESSAGE("bowcam: the camera does not follow the pitch command (gain %.2f after %.1f deg) - correction held for this draw", gain, dcp * 57.2958f); }
+										}
+									}
+									if(s_adFrozen) want = cp;
+									else
+									{
+										const float lim = 0.1396f;		// 8 graus
+										if(want > s_adCp0 + lim) want = s_adCp0 + lim;
+										if(want < s_adCp0 - lim) want = s_adCp0 - lim;
+									}
+								}
 							}
 							else want += g_cfg.aimOffY * kPi / 180.0f;		// alvo acima do centro = camera um pouco mais para baixo
 							if(want >  1.1f) want =  1.1f;
@@ -6868,6 +6913,8 @@ namespace
 			case SKSEMessagingInterface::kMessage_NewGame:
 				g_liveTick = GetTickCount();
 				g_devSeen = 0;
+				g_wallsValid = 0;
+				if(g_envResolved) EnvZero();		// v0.31.1: os globais do SoftTargetEnv.esp vem gravados no save: ao carregar, todos a zero
 				g_gameLive = 1;
 				_MESSAGE("game loaded - the mod is now active");
 				break;

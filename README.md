@@ -1,7 +1,7 @@
 # SoftTarget LE
 
 Plugin SKSE **sin scripts Papyrus en el juego** para Skyrim LE 1.9.32 + SKSE 1.7.3, con menú MCM de SkyUI.
-Versión actual: **0.31.0** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
+Versión actual: **0.31.1** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
 Versión en portugués: [README.pt.md](README.pt.md).
 
 ## Qué hace
@@ -9,7 +9,7 @@ Versión en portugués: [README.pt.md](README.pt.md).
 - **SoftTarget** (perfil FreeCam / Coeus): el cuerpo gira solo hacia el enemigo más cercano al atacar; solo en tercera persona, cuerpo a cuerpo y magia.
 - **Predicción de proyectiles** (arco, magia) y ayuda de disparo, solo con el lock activo.
 - **Dos perfiles**: *Normal* (lock duro, la cámara queda fija en el objetivo; zoom y cambio de vista nunca se bloquean) y *FreeCam / Coeus* (cámara siempre libre con el ratón, cuerpo fijado al objetivo, WASD relativo a la pantalla). El perfil se elige solo leyendo `Coeus.ini` (Unsheathed activo = FreeCam) o a mano.
-- **Sensores de entorno estilo RaySense**: miden suelo, pared, borde, obstáculo y viga y los escriben en variables globales (`SoftTargetEnv.esp`) que los packs de animación **OAR** pueden usar como condiciones. Un escaneo de demanda lee los `config.json` de OAR y solo corren los sensores que alguna animación usa; desde la 0.31.0 el resultado de ese escaneo se guarda en caché y los archivos solo se releen si cambió alguno.
+- **Sensores de entorno estilo RaySense**: miden suelo, pared, borde, obstáculo y viga y los escriben en variables globales (`SoftTargetEnv.esp`) que los packs de animación **OAR** pueden usar como condiciones. Un escaneo de demanda lee los `config.json` de OAR y solo corren los sensores que alguna animación usa; desde la 0.31.0 el resultado de ese escaneo se guarda en caché (archivo `SoftTargetLE_oar.cache`, junto a la DLL, en la carpeta del mod) y los archivos solo se releen si cambió alguno.
 - **Ayuda en vigas y bordes** (alineación automática, salto guiado, protección de borde), variables de animación **DMK** y máscara **Keytrace**.
 - **Interruptor general y Reparar** en el MCM: apaga el mod y devuelve cámara, movimiento, altura de salto y sensores al juego al instante, sin guardar ni recargar.
 - **Pausa en menús**: con un menú abierto (fuera de combate) el mod se detiene y devuelve todo al juego; el lock nunca se suelta; en combate los menús rápidos no lo detienen. Cada apertura/cierre queda en el log.
@@ -37,10 +37,15 @@ Pestaña **Actions** > "Build SoftTarget LE" > Run workflow (también corre en c
 - `.github/workflows/build.yml` compilación única (DLL + Papyrus + paquete)
 
 ## Log y diagnóstico
-`Documentos\My Games\Skyrim\SKSE\SoftTargetLE.log`. Con `FrameTimeLog=1` cada 10 s trae el tiempo de frame y el consumo del mod. Caché del escaneo de OAR: `SoftTargetLE_oar.cache` en la misma carpeta (se puede borrar sin problema).
+`Documentos\My Games\Skyrim\SKSE\SoftTargetLE.log`. Con `FrameTimeLog=1` cada 10 s trae el tiempo de frame y el consumo del mod. Caché del escaneo de OAR: `SoftTargetLE_oar.cache` junto a la DLL (`Data\SKSE\Plugins`); el paquete trae el archivo vacío para que MO2 lo guarde en la carpeta del mod. Se puede vaciar sin problema.
 
 ## API para otros plugins
 La DLL exporta `SoftTarget_GetLockedFormID` y `SoftTarget_GetAssistFormID` (FormID del objetivo del lock y del objetivo de ayuda). La documentación de la API y de los sensores RaySense (para aplicarlos directamente en Themis OAR) se entregará en un documento aparte.
+
+## Cambios de la 0.31.1
+- Arco con lock: la corrección de la inclinación de la cámara ya no se acumula hasta el máximo (63°). Solo corrige mientras la cámara responde, con un límite de 8° respecto al inicio del tiro; al soltar, vuelve sola.
+- Los sensores de pared solo valen tras la primera medición (antes, al cargar la partida leían 0 = "pegado a la pared" y activaban el idle de pared unos segundos). Los globales de `SoftTargetEnv.esp` guardados en la partida se ponen a cero al cargar, al apagar y al reparar (incluidos los `Cover_X_to_Y`).
+- La caché del escaneo de OAR pasa a la carpeta del mod (junto a la DLL).
 
 ## Cambios de la 0.31.0
 - Se elimina por completo el Instinto (código, pestaña del MCM, claves del ini, shaders y hechizos del ESP). Pasará a ser un mod independiente.
