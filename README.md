@@ -1,26 +1,52 @@
 # SoftTarget LE
 
-Plugin SKSE sem scripts para Skyrim LE 1.9.32 + SKSE 1.7.3 (menu SkyUI/MCM).
-Lock-On proprio, SoftTarget (giro automatico, so no perfil FreeCam/Coeus), previsao de disparo e sensores do ambiente (RaySense).
+Plugin SKSE **sin scripts Papyrus en el juego** para Skyrim LE 1.9.32 + SKSE 1.7.3, con menú MCM de SkyUI.
+Versión actual: **0.31.0** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
+Versión en portugués: [README.pt.md](README.pt.md).
+
+## Qué hace
+- **Lock-On propio** (sustituye a Simple Lock-On; no usar los dos a la vez). Tecla F, M3 para cambiar de objetivo, R3 en el mando. Apunta al cuerpo completo del objetivo (no solo al centro), cambio por "flick" del ratón, siguiente objetivo automático al morir el actual, modo *Sniper* para objetivos lejanos, regla de línea de visión (el lock se suelta si el objetivo queda tras una pared).
+- **SoftTarget** (perfil FreeCam / Coeus): el cuerpo gira solo hacia el enemigo más cercano al atacar; solo en tercera persona, cuerpo a cuerpo y magia.
+- **Predicción de proyectiles** (arco, magia) y ayuda de disparo, solo con el lock activo.
+- **Dos perfiles**: *Normal* (lock duro, la cámara queda fija en el objetivo; zoom y cambio de vista nunca se bloquean) y *FreeCam / Coeus* (cámara siempre libre con el ratón, cuerpo fijado al objetivo, WASD relativo a la pantalla). El perfil se elige solo leyendo `Coeus.ini` (Unsheathed activo = FreeCam) o a mano.
+- **Sensores de entorno estilo RaySense**: miden suelo, pared, borde, obstáculo y viga y los escriben en variables globales (`SoftTargetEnv.esp`) que los packs de animación **OAR** pueden usar como condiciones. Un escaneo de demanda lee los `config.json` de OAR y solo corren los sensores que alguna animación usa; desde la 0.31.0 el resultado de ese escaneo se guarda en caché y los archivos solo se releen si cambió alguno.
+- **Ayuda en vigas y bordes** (alineación automática, salto guiado, protección de borde), variables de animación **DMK** y máscara **Keytrace**.
+- **Interruptor general y Reparar** en el MCM: apaga el mod y devuelve cámara, movimiento, altura de salto y sensores al juego al instante, sin guardar ni recargar.
+- **Pausa en menús**: con un menú abierto (fuera de combate) el mod se detiene y devuelve todo al juego; el lock nunca se suelta; en combate los menús rápidos no lo detienen. Cada apertura/cierre queda en el log.
+- **Dispositivo de entrada**: automático (primer botón pulsado tras cargar la partida), teclado y ratón, o mando; el otro dispositivo queda sin efecto.
+- Todas las listas del MCM son filas de clic (sin ventanas); modo básico / avanzado.
+
+## Requisitos
+- Skyrim LE 1.9.32, SKSE 1.7.3, SkyUI (MCM).
+- Opcionales: **Coeus** (perfil FreeCam), **Open Animation Replacer** y packs que usen las variables `SoftTargetEnv.esp`, DMK/BDI (`SoftTarget_BDI.json`), `Keytrace.esp`.
+- Probado con Mod Organizer 2.
+
+## Instalación (MO2)
+1. Instalar el paquete `SoftTargetLE-instalacion` (carpeta `Data`) como un mod nuevo.
+2. Activar `SoftTarget.esp` (solo contiene la quest del menú; ya no hay shaders ni hechizos).
+3. Si se actualiza desde una versión anterior: **reemplazar `SoftTargetLE.ini` por completo** y borrar la carpeta `Textures\Effects\Gradients\SoftTarget_*.dds` (era del Instinto, ya no se usa).
+4. En el juego: Menú > MCM > SoftTarget.
 
 ## Compilar
-Aba **Actions** > "Build SoftTarget LE" > Run workflow (corre tambem a cada envio).
-Baixe o artefacto **SoftTargetLE-instalacao**: pasta `Data` pronta para instalar com o MO2.
+Pestaña **Actions** > "Build SoftTarget LE" > Run workflow (también corre en cada envío). Se descarga el artefacto **SoftTargetLE-instalacion**.
 
-## Estrutura do repositorio
-- `softtarget-le/` codigo C++ (DLL)
-- `papyrus/src/` scripts do menu; `papyrus/stubs/` stubs para o compilador
-- `dist/Data/` tudo o que entra tal e qual no pacote (ini, esp, interface, json do BDI)
-- `.github/workflows/build.yml` build unico (DLL + Papyrus + pacote)
+## Estructura del repositorio
+- `softtarget-le/` código C++ (la DLL) · `papyrus/src/` scripts del menú (solo el MCM) · `papyrus/stubs/` stubs para el compilador
+- `dist/Data/` todo lo que entra tal cual en el paquete (ini, esp, json de BDI...)
+- `tools/make_softtarget_esp.py` genera `SoftTarget.esp` sin Creation Kit
+- `.github/workflows/build.yml` compilación única (DLL + Papyrus + paquete)
 
-Licenca: GPL-3.0.
+## Log y diagnóstico
+`Documentos\My Games\Skyrim\SKSE\SoftTargetLE.log`. Con `FrameTimeLog=1` cada 10 s trae el tiempo de frame y el consumo del mod. Caché del escaneo de OAR: `SoftTargetLE_oar.cache` en la misma carpeta (se puede borrar sin problema).
 
-## v0.30.0 - Interruptor geral, menus, dispositivo, Instinto
-- MCM: botao **Desligar / reparar** (com confirmacao): devolve camera, movimento, altura do salto, sensores e realces ao jogo e fecha o menu. Desligado, o menu so mostra **Ligar**.
-- **Parar nos menus** (`MenuFreeze`): com um menu aberto o mod pára e devolve tudo ao jogo; o lock nunca e largado; em combate os menus rapidos (inventario, magia, favoritos) nao o param. Cada abertura/fecho fica no log (`menu: opened ...`).
-- **Dispositivo de entrada** (`InputDevice`): automatico (1.o botao depois de carregar o save), teclado e rato, ou gamepad.
-- Instinto: realces em pulsos curtos (2,4 s, sem sobreposicao) com remocao imediata; **ver atraves das paredes** (`InstinctThroughWalls`, experimental): feitico Detect Life no `SoftTarget.esp`.
-- MCM: as listas de escolha passam a linhas de clique (sem janela).
+## API para otros plugins
+La DLL exporta `SoftTarget_GetLockedFormID` y `SoftTarget_GetAssistFormID` (FormID del objetivo del lock y del objetivo de ayuda). La documentación de la API y de los sensores RaySense (para aplicarlos directamente en Themis OAR) se entregará en un documento aparte.
 
-## v0.29.1 - Instinto
-Furtivo + manter a tecla do lock (F / R3) realca seres vivos num raio. Modos: so enquanto seguro, seguro + cauda, toggle; custo continuo por segundo; 2 niveis de brilho (10% / 20%). Os shaders ficam no `SoftTarget.esp` (gerado por `tools/make_softtarget_esp.py`; tecnica dos shaders adaptada do Better Looting, MIT). O `SoftTargetInstinct.esp` da v0.29.0 deixa de existir.
+## Cambios de la 0.31.0
+- Se elimina por completo el Instinto (código, pestaña del MCM, claves del ini, shaders y hechizos del ESP). Pasará a ser un mod independiente.
+- Caché del escaneo de OAR (evita el pico de CPU al cargar cada partida).
+- `SoftTarget.esp` vuelve a contener solo la quest del MCM.
+- Se mantienen todas las funciones de la 0.30.0 (interruptor general / Reparar, pausa en menús, dispositivo de entrada, MCM por clics).
+
+## Créditos
+Inspirado en True Directional Movement, Coeus (Deno), Simple Lock-On y BeamWalking. Licencia: GPL-3.0.

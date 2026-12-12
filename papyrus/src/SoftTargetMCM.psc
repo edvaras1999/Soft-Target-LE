@@ -23,7 +23,7 @@ bool[] bopen		; which blocks are open (saved with the game)
 int lang		; 0 = English, 1 = Portugues
 
 int Function GetVersion()
-	return 26
+	return 27
 EndFunction
 
 Function InitBlocks()
@@ -77,13 +77,12 @@ EndEvent
 ; Page names follow the chosen language (they refresh the next time the menu is opened).
 Function SetPageNames()
 	lang = SoftTargetNative.GetInt("Language")
-	Pages = new string[6]
+	Pages = new string[5]
 	Pages[0] = T("General", "Geral")
 	Pages[1] = T("Lock-On", "Lock-On")
-	Pages[2] = T("Instinct", "Instinto")
-	Pages[3] = T("SoftTarget (FreeCam)", "SoftTarget (FreeCam)")
-	Pages[4] = T("Ranged (magic, bow)", "À distância (magia, arco)")
-	Pages[5] = T("Environment (RaySense)", "Ambiente (RaySense)")
+	Pages[2] = T("SoftTarget (FreeCam)", "SoftTarget (FreeCam)")
+	Pages[3] = T("Ranged (magic, bow)", "À distância (magia, arco)")
+	Pages[4] = T("Environment (RaySense)", "Ambiente (RaySense)")
 EndFunction
 
 string Function T(string en, string pt)
@@ -114,21 +113,6 @@ string[] Function MenuChoices(int menuId)
 		r[0] = T("Automatic", "Automático")
 		r[1] = T("Keyboard and mouse", "Teclado e rato")
 		r[2] = T("Gamepad", "Gamepad")
-	elseIf menuId == 13
-		r = new string[4]
-		r[0] = T("None", "Nenhum")
-		r[1] = T("Stamina", "Vigor")
-		r[2] = T("Magicka", "Magia")
-		r[3] = T("Health", "Vida")
-	elseIf menuId == 14
-		r = new string[3]
-		r[0] = T("Only while held", "Só enquanto seguro")
-		r[1] = T("Held + tail", "Seguro + cauda")
-		r[2] = T("Toggle", "Toggle")
-	elseIf menuId == 15
-		r = new string[2]
-		r[0] = T("Soft (10%)", "Suave (10%)")
-		r[1] = T("Medium (20%)", "Médio (20%)")
 	elseIf menuId == 12
 		r = new string[2]
 		r[0] = T("Off", "Desligado")
@@ -362,10 +346,8 @@ Event OnPageReset(string a_page)
 	elseIf p == 1
 		PageLock()
 	elseIf p == 2
-		PageInstinct()
-	elseIf p == 3
 		PageTargeting()
-	elseIf p == 4
+	elseIf p == 3
 		PageRanged()
 	else
 		PageEnv()
@@ -558,50 +540,6 @@ Function PageLock()
 	endIf
 EndFunction
 
-Function PageInstinct()
-	if Blk(11, T("Instinct", "Instinto"))
-	AddToggleRow("InstinctEnabled", T("Instinct", "Instinto"), 1.0, T("In Sneak, hold the lock key (F, or R3 on the gamepad) to highlight living things around you: green = neutral and essential, orange = lots of loot, red = enemies, white = corpses with loot. A short press still toggles the lock. The shaders are in SoftTarget.esp.", "Em furtivo, mantenha a tecla do lock (F, ou R3 no gamepad) para realçar os seres vivos à volta: verde = neutros e essenciais, laranja = muito loot, vermelho = inimigos, branco = cadáveres com loot. Um toque curto continua a ligar o lock. Os shaders estão no SoftTarget.esp."))
-	AddMenuRow("InstinctMode", T("Mode", "Modo"), 14, 1.0, T("Only while held: it goes off when you let go of the key. Held + tail: it stays a short time after you let go (see Tail). Toggle: hold to turn it on, press the key again to turn it off.", "Só enquanto seguro: apaga ao largar a tecla. Seguro + cauda: fica um pouco depois de largar (ver Cauda). Toggle: segure para ligar e carregue de novo na tecla para desligar."))
-	AddMenuRow("InstinctBrightness", T("Brightness", "Brilho"), 15, 1.0, T("How strong the highlight is. Both levels are soft: 10% or 20%.", "Quão forte é o realce. Os dois níveis são suaves: 10% ou 20%."))
-	AddToggleRow("InstinctThroughWalls", T("See through walls (experimental)", "Ver através das paredes (experimental)"), 1.0, T("Uses a Detect Life spell from SoftTarget.esp: living things glow through walls (red enemies, green others). Off: only what is in view is highlighted.", "Usa um feitiço Detect Life do SoftTarget.esp: os seres vivos brilham através das paredes (vermelho inimigos, verde os outros). Desligado: só se realça o que está à vista."))
-	AddMenuRow("InstinctCostType", T("Cost: resource", "Custo: recurso"), 13, 1.0, T("Resource drained while the Instinct is on.", "Recurso gasto enquanto o Instinto estiver ligado."))
-	AddSliderRow("InstinctCost", T("Cost per second", "Custo por segundo"), 0, 100, 1, 6, 1.0, 1, "{0}", T("Amount drained every second, without pauses, while the Instinct is on. 0 = free. It turns off when the resource runs out.", "Quantidade gasta a cada segundo, sem pausas, enquanto o Instinto estiver ligado. 0 = grátis. Desliga quando o recurso acaba."))
-	endIf
-	if Adv() && Blk(12, T("Timing and range", "Tempo e alcance"))
-	if Adv()
-	AddSliderRow("InstinctHoldMs", T("Hold time", "Tempo a segurar"), 300, 6000, 100, 2000, 1.0, 1, "{0} ms", T("How long to hold the key to turn it on.", "Quanto tempo segurar a tecla para ligar."))
-	endIf
-	if Adv()
-	AddSliderRow("InstinctDurationMs", T("Tail", "Cauda"), 300, 20000, 100, 2000, 1.0, 1, "{0} ms", T("Only in Held + tail: how long it stays after you let go of the key.", "Só no modo Seguro + cauda: quanto tempo fica depois de largar a tecla."))
-	endIf
-	if Adv()
-	AddSliderRow("InstinctRangeMin", T("Range: start", "Alcance: inicial"), 300, 6000, 100, 1500, 1.0, 1, "{0}", T("Range of the first pulse (game units).", "Alcance do primeiro impulso (unidades do jogo)."))
-	endIf
-	if Adv()
-	AddSliderRow("InstinctRangeMax", T("Range: maximum", "Alcance: máximo"), 300, 8000, 100, 3000, 1.0, 1, "{0}", T("The range grows up to this value over about 3 seconds.", "O alcance cresce até este valor em cerca de 3 segundos."))
-	endIf
-	endIf
-	if Adv() && Blk(13, T("Who is highlighted", "Quem é realçado"))
-	if Adv()
-	AddSliderRow("InstinctMinLoot", T("Orange from loot value", "Laranja a partir do valor"), 0, 5000, 25, 250, 1.0, 1, "{0}", T("NPCs carrying at least this much in goods are highlighted orange. 0 = never orange.", "NPCs que levam pelo menos este valor em bens ficam laranja. 0 = nunca laranja."))
-	endIf
-	if Adv()
-	AddToggleRow("InstinctCorpses", T("Show corpses", "Mostrar cadáveres"), 1.0, T("Corpses that still carry something are highlighted white.", "Cadáveres que ainda levam algo ficam brancos."))
-	endIf
-	endIf
-	if Adv() && Blk(14, T("When it turns off", "Quando desliga"))
-	if Adv()
-	AddToggleRow("InstinctEndOnStand", T("Off when leaving sneak", "Desligar ao sair do furtivo"), 1.0, T("The Instinct turns off as soon as you stop sneaking.", "O Instinto desliga assim que deixa de estar em furtivo."))
-	endIf
-	if Adv()
-	AddToggleRow("InstinctEndOnCombat", T("Off when combat starts", "Desligar ao começar combate"), 1.0, T("The Instinct turns off when you enter combat.", "O Instinto desliga quando entra em combate."))
-	endIf
-	if Adv()
-	AddToggleRow("InstinctCancelMove", T("Tail: off when moving", "Cauda: desligar ao mover"), 1.0, T("During the tail, moving away turns it off.", "Durante a cauda, afastar-se desliga o Instinto."))
-	endIf
-	endIf
-EndFunction
-
 Function PageTargeting()
 	if !ProfFree()
 		AddStatusRow(T("SoftTarget", "SoftTarget"), T("FreeCam profile only", "Só no perfil FreeCam"), T("SoftTarget (automatic body turning) exists only in the FreeCam / Coeus profile. In the Normal profile only the Lock-On is used. To edit these options without Coeus, set the profile to manual FreeCam in the General page.", "O SoftTarget (giro automático do corpo) existe só no perfil FreeCam / Coeus. No perfil Normal só se usa o Lock-On. Para editar estas opções sem o Coeus, ponha o perfil em FreeCam manual na página Geral."))
@@ -609,7 +547,7 @@ Function PageTargeting()
 	else
 	AddToggleRow("SoftTargetEnabled", T("Automatic turning", "Giro automático"), 1.0, T("On: in the FreeCam profile the body turns by itself toward the nearest enemy when you attack. Off: only the lock-on works, with no automatic turning.", "Ligado: no perfil FreeCam o corpo vira sozinho para o inimigo mais próximo quando ataca. Desligado: só o lock-on funciona, sem giro automático."))
 	if SoftTargetNative.GetInt("SoftTargetEnabled") == 1
-	if Blk(15, T("Detection area (the nearest enemy is chosen)", "Área de deteção (escolhe sempre o inimigo mais próximo)"))
+	if Blk(11, T("Detection area (the nearest enemy is chosen)", "Área de deteção (escolhe sempre o inimigo mais próximo)"))
 	AddMenuRow("Shape", T("Shape", "Forma"), 2, 1.0, T("Cone in front of the player, or a full circle around (best with directional or 360 movement).", "Cone à frente do jogador, ou um círculo completo à volta (melhor com movimento direcional ou de 360 graus)."))
 	AddSliderRow("Range", T("Range", "Alcance"), 100.0, 1500.0, 10.0, 450.0, 1.0, 0, "{0}", T("How far an enemy can be and still be picked. It is measured to the part of the body closest to you (head, legs, wings, tail), not to its center. 140 is about 2 meters.", "A que distância um inimigo ainda pode ser escolhido. Mede-se até à parte do corpo mais próxima de si (cabeça, pernas, asas, cauda), não até ao centro. 140 é cerca de 2 metros."))
 	if Adv()
@@ -619,7 +557,7 @@ Function PageTargeting()
 	AddSliderRow("MaxHeightDifference", T("Max height difference", "Diferença máxima de altura"), 100.0, 1500.0, 10.0, 600.0, 1.0, 0, "{0}", T("Enemies higher or lower than this are ignored (stairs, rocks, cliffs).", "Inimigos mais altos ou mais baixos que isto são ignorados (escadas, rochas, penhascos)."))
 	endIf
 	endIf
-	if Blk(16, T("Who counts as an enemy", "Quem conta como inimigo"))
+	if Blk(12, T("Who counts as an enemy", "Quem conta como inimigo"))
 	AddToggleRow("RequireCombat", T("Only enemies in combat", "Só inimigos em combate"), 1.0, T("If on, only enemies already fighting you are picked.", "Se ligado, só são escolhidos inimigos que já estão a lutar contra si."))
 	if Adv()
 	AddToggleRow("UseHostileList", T("Use game hostile list", "Lista de hostis do jogo"), 1.0, T("Also accepts anyone the game already lists as hostile. Helps with reanimated and summoned enemies.", "Aceita também quem o jogo já lista como hostil. Ajuda com inimigos reanimados e invocados."))
@@ -631,7 +569,7 @@ Function PageTargeting()
 	AddSliderRow("SwitchMarginPercent", T("Switch margin", "Margem de troca"), 0.0, 50.0, 1.0, 20.0, 1.0, 0, "{0} %", T("0 = the body always follows the nearest enemy. Higher values keep the current target until another is this much closer.", "0 = o corpo segue sempre o inimigo mais próximo. Valores maiores mantêm o alvo atual até outro estar tanto mais perto."))
 	endIf
 	endIf
-	if Adv() && Blk(17, T("Where SoftTarget works", "Onde o SoftTarget atua"))
+	if Adv() && Blk(13, T("Where SoftTarget works", "Onde o SoftTarget atua"))
 	if Adv()
 	AddToggleRow("NoSoftTargetFirstPerson", T("Off in first person", "Desligar em 1ª pessoa"), 1.0, T("In first person the automatic turning is off and your aim is fully manual. The lock-on still works if you turn it on.", "Em primeira pessoa o giro automático fica desligado e a mira é totalmente manual. O lock-on continua a funcionar se o ligar."))
 	endIf
@@ -639,7 +577,7 @@ Function PageTargeting()
 	AddToggleRow("NoSoftTargetBow", T("Off with bow / crossbow", "Desligar com arco / besta"), 1.0, T("With a bow or crossbow the automatic turning is off and your aim is manual (the game camera is used). The lock-on still works if you turn it on.", "Com arco ou besta o giro automático fica desligado e a mira é manual (usa-se a câmera do jogo). O lock-on continua a funcionar se o ligar."))
 	endIf
 	endIf
-	if Blk(18, T("Combos and clicking", "Combos e cliques"))
+	if Blk(14, T("Combos and clicking", "Combos e cliques"))
 	AddToggleRow("TapAssist", T("Turn when attacking", "Virar ao atacar"), 1.0, T("The body turns toward the nearest enemy when you press an attack button (spells included).", "O corpo vira para o inimigo mais próximo quando carrega num botão de ataque (magia incluída)."))
 	if Adv()
 	AddSliderRow("HoldMilliseconds", T("Combat window", "Janela de combate"), 100.0, 10000.0, 100.0, 3000.0, 0.001, 1, "{1} s", T("After an attack or block, the body keeps following the nearest enemy for this long (no click needed). Every new attack or block restarts the timer without changing the target. Default 3 seconds.", "Depois de um ataque ou bloqueio, o corpo continua a seguir o inimigo mais próximo por este tempo (sem precisar clicar). Cada novo ataque ou bloqueio reinicia o temporizador sem mudar o alvo. Padrão: 3 segundos."))
@@ -648,7 +586,7 @@ Function PageTargeting()
 	AddMenuRow("HoldFaceButton", T("Keep facing while holding", "Encarar enquanto segura"), 3, 3.0, T("While you hold this button (block), the body keeps following the nearest enemy.", "Enquanto segura este botão (bloqueio), o corpo continua a seguir o inimigo mais próximo."))
 	endIf
 	endIf
-	if Blk(19, T("Turning", "Giro"))
+	if Blk(15, T("Turning", "Giro"))
 	AddSliderRow("TurnSpeedDegPerSec", T("Max turn speed", "Velocidade máxima do giro"), 90.0, 1800.0, 10.0, 900.0, 1.0, 0, "{0} deg/s", T("Maximum turn speed in degrees per second. Lower is slower.", "Velocidade máxima do giro, em graus por segundo. Menos é mais lento."))
 	if Adv()
 	AddSliderRow("Smoothing", T("Smoothing", "Suavização"), 0.0, 30.0, 0.5, 15.0, 1.0, 0, "{1}", T("0 = constant speed. Higher values slow down smoothly when arriving at the target. Try 8 to 15.", "0 = velocidade constante. Valores maiores abrandam suavemente ao chegar ao alvo. Experimente 8 a 15."))
@@ -663,7 +601,7 @@ EndFunction
 
 Function PageRanged()
 	if ProfFree()
-	if Blk(22, T("Vertical aim (spells and attacks)", "Mira vertical (magia e ataques)"))
+	if Blk(18, T("Vertical aim (spells and attacks)", "Mira vertical (magia e ataques)"))
 	AddMenuRow("VerticalMode", T("Vertical aim", "Mira vertical"), 5, 1.0, T("Tilts the body (arms) so attacks and spells hit enemies above or below you. The camera is never touched. After the combat window the body returns to level.", "Inclina o corpo (os braços) para os ataques e magias acertarem em inimigos acima ou abaixo de si. A câmera nunca é tocada. Depois da janela de combate o corpo volta ao nível."))
 	if Adv()
 	AddToggleRow("VerticalInvert", T("Invert tilt", "Inverter a inclinação"), 0.0, T("Turn on if spells go up when they should go down.", "Ligue se a magia sobe quando devia descer."))
@@ -673,7 +611,7 @@ Function PageRanged()
 	endIf
 	endIf
 	endIf
-	if Blk(23, T("Shot prediction (only with lock-on)", "Previsão do disparo (só com lock-on)"))
+	if Blk(19, T("Shot prediction (only with lock-on)", "Previsão do disparo (só com lock-on)"))
 	AddToggleRow("PredictEnabled", T("Predict the shot", "Prever o disparo"), 1.0, T("While you draw a bow / crossbow or hold a spell button with the lock on, the aim leads a moving target. Without lock-on the shot is the normal one.", "Enquanto puxa o arco / besta ou segura o botão de uma magia com o lock ligado, a mira antecipa o alvo em movimento. Sem lock-on o disparo é o normal."))
 	if Adv()
 	AddToggleRow("PredictAlways", T("Predict with bow ready", "Prever com o arco pronto"), 1.0, T("With the lock on and a bow equipped, the aim point already includes the lead before you draw, so the camera does not jump when you start drawing.", "Com o lock ligado e o arco equipado, o ponto de mira já inclui a antecipação antes de puxar, para a câmera não saltar ao começar a puxar."))
@@ -696,14 +634,14 @@ Function PageRanged()
 	AddSliderRow("ProjectileGravity", T("Projectile drop", "Queda do projétil"), 0.0, 2000.0, 50.0, 0.0, 1.0, 0, "{0}", T("Bow and crossbow only: raises the aim to compensate for the arrow drop. 0 = no compensation.", "Só arco e besta: levanta a mira para compensar a queda da flecha. 0 = sem compensação."))
 	endIf
 	endIf
-	if Blk(24, T("Bow and crossbow with the lock", "Arco e besta com o lock"))
+	if Blk(20, T("Bow and crossbow with the lock", "Arco e besta com o lock"))
 	AddToggleRow("BowLockCamera", T("Bow: center the target", "Arco: centrar o alvo"), 1.0, T("FreeCam / Coeus profile: while you draw a bow or crossbow with the lock on, the camera centers the target (from the real camera position, also with the shoulder view) so AIM Fix arrows land on it. Normal profile does this already.", "Perfil FreeCam / Coeus: enquanto puxa o arco ou a besta com o lock ligado, a câmera centra o alvo (a partir da posição real da câmera, também com a vista ao ombro) para as flechas do AIM Fix acertarem. O perfil normal já faz isto."))
 	AddToggleRow("LockArrowTilt", T("Straighter arrows", "Flechas mais retas"), 1.0, T("While the lock is on with a bow the arrows fly straighter. The game values are restored when you let go.", "Com o lock ligado e o arco as flechas saem mais retas. Os valores do jogo são repostos ao largar."))
 	if Adv()
 	AddSliderRow("BowTiltRate", T("Bow: tilt speed limit", "Arco: limite de inclinação"), 0, 360, 10, 60, 1.0, 0, "{0} deg/s", T("Limits how fast the body tilts with bow and lock (smooths the camera pull-back). 0 = no limit.", "Limita a rapidez com que o corpo inclina com arco e lock (suaviza o afastamento da câmera). 0 = sem limite."))
 	endIf
 	endIf
-	if Adv() && Blk(25, T("Bow shoulder camera (off by default)", "Câmera ao ombro com o arco (desligada por omissão)"))
+	if Adv() && Blk(21, T("Bow shoulder camera (off by default)", "Câmera ao ombro com o arco (desligada por omissão)"))
 	if Adv()
 	AddToggleRow("BowShoulder", T("Shoulder view with the bow", "Vista ao ombro com o arco"), 0.0, T("While you draw a bow or crossbow the camera moves to the shoulder (third-person shooter style) and goes back when you release.", "Enquanto puxa o arco ou a besta a câmera passa para o ombro (estilo jogo de tiro) e volta ao largar."))
 	endIf
@@ -726,7 +664,7 @@ Function PageRanged()
 EndFunction
 
 Function PageEnv()
-	if Blk(26, T("Environment sensors (RaySense style)", "Sensores do ambiente (estilo RaySense)"))
+	if Blk(22, T("Environment sensors (RaySense style)", "Sensores do ambiente (estilo RaySense)"))
 	AddToggleRow("EnvProbe", T("Environment sensors", "Sensores do ambiente"), 1.0, T("Reads obstacles, walls, ledges, slope and beams around you and publishes them to SoftTargetEnv.esp for the jump / cover / beam animation packs. Off = nothing is read and those packs do nothing.", "Lê obstáculos, paredes, saliências, inclinação e vigas à tua volta e publica-os no SoftTargetEnv.esp para os pacotes de animação de salto, cobertura e viga. Desligado = nada é lido e esses pacotes não fazem nada."))
 	AddToggleRow("EnvPerfAuto", T("Automatic performance", "Desempenho automático"), 0.0, T("On: if the frame time rises (under 45 FPS the sensors drop to at most mode 1, under 30 FPS to mode 0) they read less often by themselves and go back when the FPS recovers. They never turn off. Off: always the mode chosen above.", "Ligado: se o tempo de frame subir (abaixo de 45 FPS os sensores passam a no máximo o modo 1, abaixo de 30 FPS o modo 0) leem menos vezes sozinhos e voltam quando o FPS recupera. Nunca desligam. Desligado: fica sempre no modo escolhido acima."))
 	if !SoftTargetNative.GetBool("EnvPerfAuto")
@@ -739,7 +677,7 @@ Function PageEnv()
 	AddToggleRow("EnvInCombat", T("Also read in combat", "Ler também em combate"), 0.0, T("Off by default to keep combat light. Turn on if you want obstacle jumps and cover during fights.", "Desligado por omissão para manter o combate leve. Liga se quiseres saltos de obstáculo e cobertura durante lutas."))
 	endIf
 	endIf
-	if Blk(27, T("Obstacle jump", "Salto de obstáculo"))
+	if Blk(23, T("Obstacle jump", "Salto de obstáculo"))
 	AddToggleRow("EnvJumpObstacle", T("Obstacle jump state", "Estado de salto de obstáculo"), 1.0, T("Keeps ST_JumpObstacle on during a jump started in front of an obstacle (used by the fall and land animations).", "Mantém ST_JumpObstacle ligado durante um salto iniciado diante de um obstáculo (usado pelas animações de queda e aterragem)."))
 	if Adv()
 	AddToggleRow("ObstacleJumpBonus", T("Higher obstacle jump", "Salto mais alto"), 1.0, T("Raises the jump height only when an obstacle is in front. Normal jumps are not changed.", "Aumenta a altura do salto só quando há um obstáculo à frente. Os saltos normais não mudam."))
@@ -757,7 +695,7 @@ Function PageEnv()
 	AddSliderRow("ObstacleJumpMaxMult", T("Largest jump multiplier", "Maior multiplicador do salto"), 1.0, 4.0, 0.1, 3.3, 1.0, 0, "{1}", T("Upper limit of the jump height multiplier.", "Limite máximo do multiplicador da altura do salto."))
 	endIf
 	endIf
-	if Blk(28, T("Beams and narrow walkways", "Vigas e passadiços estreitos"))
+	if Blk(24, T("Beams and narrow walkways", "Vigas e passadiços estreitos"))
 	AddToggleRow("BeamAssist", T("Beam assist", "Assistência na viga"), 1.0, T("On a beam the view lines up with the beam and is pulled back to the centre, so you do not slip off or run past it. Jumping in another direction leaves the beam.", "Numa viga a vista alinha-se com a viga e é puxada de volta ao centro, para não escorregares nem passares ao lado. Saltar noutra direção sai da viga."))
 	if Adv()
 	AddToggleRow("BeamRail", T("Beam rail", "Trilho na viga"), 1.0, T("On a beam W and S walk along the line and you are gently pulled to the centre. Jumping releases you.", "Numa viga o W e o S andam ao longo da linha e és puxado de leve para o centro. Saltar solta-te."))
@@ -781,7 +719,7 @@ Function PageEnv()
 	AddSliderRow("BeamLateralGain", T("Beam: pull to the centre", "Viga: força para o centro"), 0.0, 1.5, 0.05, 1.5, 1.0, 0, "{2}", T("How strongly you are pulled back when off the centre.", "Quão forte és puxado de volta quando sais do centro."))
 	endIf
 	endIf
-	if Blk(29, T("Edges", "Bordas"))
+	if Blk(25, T("Edges", "Bordas"))
 	AddToggleRow("EdgeZone", T("Edge zone", "Zona de borda"), 1.0, T("A drop near your feet turns on the edge animations.", "Uma queda junto dos pés liga as animações de borda."))
 	AddToggleRow("EdgeGuard", T("Edge guard", "Guarda da borda"), 1.0, T("Near a drop the movement toward it is reduced gradually; pushing on for 1.5 s or jumping releases you. Off while on a beam. Needs the learned movement.", "Perto de uma queda o movimento em direção a ela reduz-se aos poucos; empurrar 1,5 s ou saltar solta-te. Desligada na viga. Precisa do movimento aprendido."))
 	if Adv()

@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.30.0 (interruptor geral e reparar; dispositivo de entrada; menus congelam o mod; Instinto atraves das paredes; MCM por cliques)"
+#define PLUGIN_VERSION_STR	"0.31.0 (sem Instinto; interruptor geral e reparar; dispositivo de entrada; menus congelam o mod; MCM por cliques)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -99,22 +99,9 @@ namespace
 		// ---- lock-on proprio
 		int		lockEnabled;	// 1 = lock-on proprio ligado
 		int		lockPadButton;	// v0.29.0: 0 = nenhum, 1 = clique do analogico direito (R3)
-		int		insEnabled;		// v0.29.0: Instinto (furtivo + manter a tecla do lock)
-		int		insHoldMs;
-		int		insDurationMs;
-		float	insRangeMin, insRangeMax;
-		int		insCostType;	// 0 = nada, 1 = vigor, 2 = magia, 3 = vida
-		float	insCost;
-		int		insMinLoot;
-		int		insCorpses;
-		int		insCancelMove;
-		int		insMode;			// 0 = so enquanto carregas, 1 = carregas + cauda, 2 = toggle
-		int		insBright;			// 0 = 10%, 1 = 20%
-		int		insEndStand, insEndCombat;
 		int		menuAdvanced;		// MCM: mostrar as opcoes avancadas
 		int		menuFreeze;			// v0.30.0: 1 = com um menu aberto (fora de combate) o mod fica parado e devolve tudo ao jogo
 		int		inputDevice;		// v0.30.0: 0 = automatico (1.o botao depois de carregar o save), 1 = teclado e rato, 2 = gamepad
-		int		insThrough;			// v0.30.0: 1 = Instinto ve atraves das paredes (Detect Life); 0 = so shader
 		int		lockKey;		// tecla que liga/desliga (33 = F; 256 + botao do rato: 258 = M3)
 		int		lockSwitchKey;	// tecla que troca de alvo (258 = M3)
 		float	lockRange;		// alcance maximo do lock-on
@@ -300,24 +287,9 @@ namespace
 		{ "LockEnabled",			'i', &g_cfg.lockEnabled,		1.0f },
 		{ "LockKey",				'i', &g_cfg.lockKey,			33.0f },
 		{ "LockPadButton",			'i', &g_cfg.lockPadButton,		1.0f },
-		{ "InstinctEnabled",		'i', &g_cfg.insEnabled,			1.0f },
-		{ "InstinctHoldMs",			'i', &g_cfg.insHoldMs,			2000.0f },
-		{ "InstinctDurationMs",		'i', &g_cfg.insDurationMs,		2000.0f },
-		{ "InstinctRangeMin",		'f', &g_cfg.insRangeMin,		1500.0f },
-		{ "InstinctRangeMax",		'f', &g_cfg.insRangeMax,		3000.0f },
-		{ "InstinctCostType",		'i', &g_cfg.insCostType,		1.0f },
-		{ "InstinctCost",			'f', &g_cfg.insCost,			6.0f },
-		{ "InstinctMinLoot",		'i', &g_cfg.insMinLoot,			250.0f },
-		{ "InstinctCorpses",		'i', &g_cfg.insCorpses,			1.0f },
-		{ "InstinctCancelMove",		'i', &g_cfg.insCancelMove,		1.0f },
-		{ "InstinctMode",			'i', &g_cfg.insMode,			1.0f },
-		{ "InstinctBrightness",		'i', &g_cfg.insBright,			1.0f },
-		{ "InstinctEndOnStand",		'i', &g_cfg.insEndStand,		1.0f },
-		{ "InstinctEndOnCombat",	'i', &g_cfg.insEndCombat,		1.0f },
 		{ "MenuAdvanced",			'i', &g_cfg.menuAdvanced,		0.0f },
 		{ "MenuFreeze",				'i', &g_cfg.menuFreeze,		1.0f },
 		{ "InputDevice",			'i', &g_cfg.inputDevice,		0.0f },
-		{ "InstinctThroughWalls",	'i', &g_cfg.insThrough,		1.0f },
 		{ "LockSwitchKey",			'i', &g_cfg.lockSwitchKey,		258.0f },
 		{ "LockRange",				'f', &g_cfg.lockRange,			2000.0f },
 		{ "LockAcquireDegrees",		'f', &g_cfg.lockAcquireDeg,		30.0f },
@@ -655,21 +627,9 @@ namespace
 		if(g_cfg.lockFlickForceNormal > 1500) g_cfg.lockFlickForceNormal = 1500;
 		if(g_cfg.lockFlickMs < 100) g_cfg.lockFlickMs = 100;
 		if(g_cfg.lockFlickMs > 3000) g_cfg.lockFlickMs = 3000;
-		if(g_cfg.insHoldMs < 300) g_cfg.insHoldMs = 300;
-		if(g_cfg.insHoldMs > 6000) g_cfg.insHoldMs = 6000;
-		if(g_cfg.insDurationMs < 300) g_cfg.insDurationMs = 300;
-		if(g_cfg.insDurationMs > 20000) g_cfg.insDurationMs = 20000;
-		if(g_cfg.insRangeMin < 300) g_cfg.insRangeMin = 300;
-		if(g_cfg.insRangeMax < g_cfg.insRangeMin) g_cfg.insRangeMax = g_cfg.insRangeMin;
-		if(g_cfg.insCostType < 0 || g_cfg.insCostType > 3) g_cfg.insCostType = 0;
-		if(g_cfg.insCost < 0.0f) g_cfg.insCost = 0.0f;
-		if(g_cfg.insMinLoot < 0) g_cfg.insMinLoot = 0;
-		if(g_cfg.insMode < 0 || g_cfg.insMode > 2) g_cfg.insMode = 1;
-		if(g_cfg.insBright < 0 || g_cfg.insBright > 1) g_cfg.insBright = 1;
 		if(g_cfg.menuAdvanced < 0 || g_cfg.menuAdvanced > 1) g_cfg.menuAdvanced = 0;
 		if(g_cfg.menuFreeze < 0 || g_cfg.menuFreeze > 1) g_cfg.menuFreeze = 1;
 		if(g_cfg.inputDevice < 0 || g_cfg.inputDevice > 2) g_cfg.inputDevice = 0;
-		if(g_cfg.insThrough < 0 || g_cfg.insThrough > 1) g_cfg.insThrough = 1;
 		if(g_cfg.lockSniperDeg < 0.5f) g_cfg.lockSniperDeg = 0.5f;
 		if(g_cfg.lockSniperDeg > 15.0f) g_cfg.lockSniperDeg = 15.0f;
 		if(g_cfg.lockSniperMax < 1000.0f) g_cfg.lockSniperMax = 1000.0f;
@@ -1970,7 +1930,7 @@ namespace
 
 	// v0.30.0: estado de "menu aberto". Menus rapidos (inventario, magia, favoritos, tween) nao contam em combate.
 	volatile LONG	g_frozen = 0;			// 1 = menu aberto e o mod fica parado (devolve tudo ao jogo)
-	volatile LONG	g_repairReq = 0, g_insStopReq = 0;
+	volatile LONG	g_repairReq = 0;
 	volatile LONG	g_devSeen = 0;			// 0 = ainda nenhum, 1 = teclado/rato, 2 = gamepad (1.o botao depois de carregar o save)
 	const char *	g_menuName = "";
 	int				g_menuSoft = 0;
@@ -2025,7 +1985,6 @@ namespace
 	void MenuEdge(bool opened)
 	{
 		g_frozen = (opened && g_cfg.menuFreeze) ? 1 : 0;
-		if(opened && g_cfg.menuFreeze) g_insStopReq = 1;
 		static int s_log = 0;
 		if(s_log < 300)
 		{
@@ -2348,331 +2307,6 @@ namespace
 
 	// Tecla F (liga/desliga) - chamada pelo recetor de teclas.
 
-	// ================================================================== v0.29.0: Instinto
-	// Furtivo + manter a tecla do lock (F / R3) -> realca em cores os seres vivos num raio.
-	// Tecnica do Better Looting (MIT): efeitos de shader (EFSH) em SoftTarget.esp, tocados nas referencias pelo motor (sem Papyrus).
-	// Cores: 0 verde (neutros / essenciais), 1 laranja (muito loot), 2 vermelho (inimigos), 3 branco (cadaveres).
-	// Formas 0x801 + nivel*4 + cor (nivel 0 = 10%, 1 = 20%).
-	// Modos: 0 = so enquanto carregas; 1 = carregas e depois uma cauda curta; 2 = toggle. O custo e por segundo, continuo, enquanto ativo.
-	volatile LONG	g_insArmed = 0, g_insFired = 0, g_insActive = 0, g_insQueued = 0;
-	UInt32			g_insDev = 0; int g_insCode = 0;
-	DWORD			g_insDown = 0, g_insNext = 0, g_insTail = 0, g_insLastDrain = 0;
-	float			g_insAcc = 0.0f;
-	int				g_insPulse = 0;
-	NiPoint3		g_insPos;
-	TESForm *		g_insFx[8] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
-	int				g_insFxTries = 0;
-	struct InsShown { UInt32 id; int col; int lv; DWORD until; };
-	InsShown		g_insShown[96]; int g_insShownN = 0;
-	TESForm *		g_insSpell[2] = { NULL, NULL };		// v0.30.0: feiticos Detect Life (ver atraves das paredes)
-	int				g_insThroughUsed = 0;
-	struct InsLootC { UInt32 id; int val; };
-	InsLootC		g_insLoot[256]; int g_insLootN = 0;
-
-	typedef void (__cdecl * _EfshPlay)(TESObjectREFR * ref, TESForm * shader, float seconds, int a, int b, int c, int d, int e);
-	typedef void (__thiscall * _EfshStop)(void * processLists, TESObjectREFR * ref, TESForm * shader);
-	typedef void (__thiscall * _AvMod)(void * avo, UInt32 mode, UInt32 av, float v);
-	typedef float (__thiscall * _AvGet)(void * avo, UInt32 av);
-	typedef void * (__thiscall * _GetCaster)(void * src, int slot);
-	typedef void (__thiscall * _CastInit)(void * caster, int a);
-	typedef void (__thiscall * _CastImm)(void * caster, void * spell, int noHitArt, void * target, float effectiveness, int hostileOnly, float magOverride, void * blame);
-
-	bool InsSneaking(PlayerCharacter * p)
-	{
-		const UInt32 f = *(const UInt32 *)((const UInt8 *)p + 0x68);		// ActorState.flags04: 0x200 = furtivo, 0x400 = outro estado de movimento
-		return (f & 0x200) && !(f & 0x400);
-	}
-
-	void InsResolveFx()
-	{
-		if(g_insFx[0] || g_insFxTries >= 60) return;
-		++g_insFxTries;
-		DataHandler * dh = DataHandler::GetSingleton();
-		const ModInfo * mi = dh ? dh->LookupModByName("SoftTarget.esp") : NULL;
-		if(!mi || mi->modIndex == 0xFF || mi->modIndex >= 0xFE)
-		{
-			if(g_insFxTries == 1) _MESSAGE("instinct: SoftTarget.esp is not loaded - enable it (it also holds the Instinct shaders)");
-			g_insFxTries = 60; return;
-		}
-		int ok = 0;
-		for(int i = 0; i < 8; ++i) { g_insFx[i] = LookupFormByID(((UInt32)mi->modIndex << 24) | (UInt32)(0x801 + i)); if(g_insFx[i]) ++ok; }
-		_MESSAGE("instinct: %d of 8 shaders found in SoftTarget.esp (index %02X, form type of the first: %02X)", ok, (unsigned)mi->modIndex, g_insFx[0] ? (unsigned)g_insFx[0]->formType : 0u);
-		if(ok < 8) { for(int i = 0; i < 8; ++i) g_insFx[i] = NULL; _MESSAGE("instinct: the shaders are missing - replace SoftTarget.esp with the one from this version"); }
-		int sp = 0;
-		for(int i = 0; i < 2; ++i) { g_insSpell[i] = LookupFormByID(((UInt32)mi->modIndex << 24) | (UInt32)(0x820 + i)); if(g_insSpell[i]) ++sp; }
-		_MESSAGE("instinct: %d of 2 see-through spells found (form type of the first: %02X)", sp, g_insSpell[0] ? (unsigned)g_insSpell[0]->formType : 0u);
-	}
-
-	int InsItemValue(TESForm * f)
-	{
-		if(!f) return 0;
-		int off = 0;
-		switch(f->formType)
-		{
-			case 0x29: case 0x2A: off = 0x5C; break;		// arma, municao
-			case 0x1A: off = 0x40; break;					// armadura
-			case 0x20: case 0x1B: case 0x34: off = 0x50; break;	// diversos, livro, gema de alma
-			default: return 0;
-		}
-		const int v = (int)*(const UInt32 *)((const UInt8 *)f + off);
-		return (v < 0 || v > 1000000) ? 0 : v;
-	}
-
-	// valor total do que o ator carrega (inventario base + alteracoes); com cache por ator
-	int InsLootValue(Actor * a)
-	{
-		for(int i = 0; i < g_insLootN; ++i) if(g_insLoot[i].id == a->formID) return g_insLoot[i].val;
-		long long total = 0;
-		__try
-		{
-			TESForm * base = a->baseForm;
-			if(base && base->formType == 0x2B)			// NPC: TESContainer em +0x58 (entradas em +4, numero em +8)
-			{
-				UInt32 * const * ents = *(UInt32 * const * const *)((const UInt8 *)base + 0x5C);
-				const UInt32 n = *(const UInt32 *)((const UInt8 *)base + 0x60);
-				if(ents && n < 400)
-					for(UInt32 i = 0; i < n; ++i)
-					{
-						const UInt32 * en = ents[i];
-						if(!en) continue;
-						const int cnt = (int)en[0];
-						if(cnt > 0 && cnt < 5000) total += (long long)InsItemValue((TESForm *)en[1]) * cnt;
-					}
-			}
-			BSExtraData * x = ((TESObjectREFR *)a)->extraData.GetByType(kExtraData_ContainerChanges);
-			ExtraContainerChanges * ecc = x ? (ExtraContainerChanges *)x : NULL;
-			if(ecc && ecc->data && ecc->data->objList)
-			{
-				int entries = 0;
-				for(EntryDataList::Iterator it = ecc->data->objList->Begin(); !it.End() && entries < 400; ++it)
-				{
-					++entries;
-					InventoryEntryData * e = it.Get();
-					if(!e || !e->type) continue;
-					const int cnt = (int)e->countDelta;
-					if(cnt > 0 && cnt < 5000) total += (long long)InsItemValue(e->type) * cnt;
-				}
-			}
-		}
-		__except(EXCEPTION_EXECUTE_HANDLER) { }
-		const int val = total > 2000000000LL ? 2000000000 : (int)total;
-		if(g_insLootN < 256) { g_insLoot[g_insLootN].id = a->formID; g_insLoot[g_insLootN].val = val; ++g_insLootN; }
-		return val;
-	}
-
-	inline TESForm * InsFx(int col) { return g_insFx[(g_cfg.insBright ? 4 : 0) + col]; }
-
-	void InsPlay(TESObjectREFR * ref, int col, float seconds)
-	{
-		TESForm * fx = InsFx(col);
-		if(!fx || !ref) return;
-		__try { ((_EfshPlay)0x004DDE90)(ref, fx, seconds, 0, 0, 0, 0, 0); }
-		__except(EXCEPTION_EXECUTE_HANDLER) { static int s = 0; if(s++ < 3) _MESSAGE("instinct: playing the shader raised an exception"); }
-	}
-
-	void InsStopOne(UInt32 id, int col, int lv)
-	{
-		void * pl = *(void **)0x012E32E8;
-		__try
-		{
-			TESForm * f = LookupFormByID(id);
-			TESForm * fx = g_insFx[lv * 4 + col];
-			if(f && pl && fx) ((_EfshStop)0x00754840)(pl, (TESObjectREFR *)f, fx);
-		}
-		__except(EXCEPTION_EXECUTE_HANDLER) { }
-	}
-
-	void InsStopAll(const char * why)
-	{
-		const int shown = g_insShownN;
-		for(int i = 0; i < g_insShownN; ++i) InsStopOne(g_insShown[i].id, g_insShown[i].col, g_insShown[i].lv);
-		// o Detect Life aplica o shader ele mesmo: pára-se qualquer shader do Instinto em todos os atores carregados
-		if(g_insThroughUsed)
-		{
-			PlayerCharacter * player = Engine::Player();
-			void * pl = *(void **)0x012E32E8;
-			if(player && pl)
-			{
-				Actor * list[1024];
-				const int n = GatherFarActors(player, list, 0, 1024);
-				for(int i = 0; i < n; ++i)
-					for(int k = 0; k < 8; ++k)
-						__try { if(list[i] && g_insFx[k]) ((_EfshStop)0x00754840)(pl, (TESObjectREFR *)list[i], g_insFx[k]); }
-						__except(EXCEPTION_EXECUTE_HANDLER) { }
-			}
-			g_insThroughUsed = 0;
-		}
-		_MESSAGE("instinct: OFF (%s), %d shader highlights removed", why, shown);
-		g_insShownN = 0; g_insActive = 0; g_insTail = 0;
-	}
-
-	// gasta "amount" do recurso escolhido; false se nao ha
-	bool InsSpend(PlayerCharacter * p, float amount)
-	{
-		const int type = g_cfg.insCostType;
-		if(type <= 0 || amount <= 0.0f) return true;
-		const UInt32 av = (type == 1) ? 26u : (type == 2 ? 25u : 24u);
-		bool ok = true;
-		__try
-		{
-			void * avo = (UInt8 *)p + 0x60;
-			void ** vt = *(void ***)avo;
-			const float cur = ((_AvGet)vt[1])(avo, av);
-			if(cur <= amount) ok = false;
-			else ((_AvMod)vt[6])(avo, 2, av, -amount);
-		}
-		__except(EXCEPTION_EXECUTE_HANDLER) { ok = true; }
-		return ok;
-	}
-
-	// v0.30.0: lanca o feiticeiro Detect Life em si proprio; a magnitude e o alcance em pes (1 pe = 21.3 unidades)
-	bool InsCast(PlayerCharacter * player, int lv, float range)
-	{
-		TESForm * spell = g_insSpell[lv];
-		if(!spell) return false;
-		static int s_fail = 0, s_ok = 0;
-		__try
-		{
-			void ** vt = *(void ***)player;
-			void * caster = ((_GetCaster)vt[0x170 / 4])((void *)player, 3);
-			if(!caster) { if(s_fail++ < 3) _MESSAGE("instinct: the spell caster was not available"); return false; }
-			((_CastInit)0x00660DC0)(caster, 0);
-			void ** cvt = *(void ***)caster;
-			((_CastImm)cvt[1])(caster, spell, 0, (void *)player, 1.0f, 0, range / 21.3f, (void *)player);
-			g_insThroughUsed = 1;
-			if(s_ok++ < 5) _MESSAGE("instinct: Detect Life cast (range %.0f units, magnitude %.0f)", range, range / 21.3f);
-			return true;
-		}
-		__except(EXCEPTION_EXECUTE_HANDLER) { if(s_fail++ < 3) _MESSAGE("instinct: casting Detect Life raised an exception - see-through disabled for this session"); g_cfg.insThrough = 0; return false; }
-	}
-
-	void InsScan(PlayerCharacter * player, float range)
-	{
-		Actor * list[1024];
-		const int n = GatherFarActors(player, list, 0, 1024);
-		const NiPoint3 me = Engine::Position(player);
-		const DWORD now = GetTickCount();
-		const int lv = g_cfg.insBright ? 1 : 0;
-		const bool through = g_cfg.insThrough && g_insSpell[lv];
-		struct Cand { Actor * a; float d; int col; };
-		Cand best[96]; int bn = 0; int cnt[4] = { 0, 0, 0, 0 };
-		for(int i = 0; i < n; ++i)
-		{
-			Actor * a = list[i];
-			if(!a || !a->GetNiNode()) continue;
-			const NiPoint3 p = Engine::Position(a);
-			const float dx = p.x - me.x, dy = p.y - me.y, dz = p.z - me.z;
-			const float d = sqrtf(dx * dx + dy * dy + dz * dz);
-			if(d > range) continue;
-			int col;
-			if(Engine::LifeState(a) != 0)
-			{
-				if(!g_cfg.insCorpses || InsLootValue(a) <= 0) continue;
-				col = 3;
-			}
-			else
-			{
-				const bool hostile = CALL_MEMBER_FN(a, IsHostileToActor)((Actor *)player) != 0;
-				const bool rich = g_cfg.insMinLoot > 0 && !IsTeammateActor(a) && InsLootValue(a) >= g_cfg.insMinLoot;
-				col = rich ? 1 : (hostile ? 2 : 0);
-			}
-			int pos = bn;
-			while(pos > 0 && best[pos - 1].d > d) --pos;
-			if(pos >= 96) continue;
-			const int top = (bn < 96) ? bn : 95;
-			for(int k = top; k > pos; --k) best[k] = best[k - 1];
-			best[pos].a = a; best[pos].d = d; best[pos].col = col;
-			if(bn < 96) ++bn;
-		}
-		if(through) InsCast(player, lv, range);
-		// v0.30.0: lista persistente. Com o Detect Life so os de muito loot (laranja) levam shader; senao todos.
-		InsShown nw[96]; int nn = 0;
-		for(int i = 0; i < bn; ++i)
-		{
-			++cnt[best[i].col];
-			if(through && best[i].col != 1) continue;
-			const UInt32 id = best[i].a->formID;
-			InsShown e; e.id = id; e.col = best[i].col; e.lv = lv; e.until = now + 2400;
-			int j = 0;
-			for(; j < g_insShownN; ++j) if(g_insShown[j].id == id) break;
-			if(j < g_insShownN)
-			{
-				if(g_insShown[j].col == e.col && g_insShown[j].lv == lv && (LONG)(g_insShown[j].until - now) > 900) e.until = g_insShown[j].until;		// ainda dura: nao se sobrepoe
-				else
-				{
-					if(g_insShown[j].col != e.col || g_insShown[j].lv != lv) InsStopOne(id, g_insShown[j].col, g_insShown[j].lv);
-					InsPlay((TESObjectREFR *)best[i].a, e.col, 2.4f);
-				}
-				g_insShown[j].id = 0;		// marcado como mantido
-			}
-			else InsPlay((TESObjectREFR *)best[i].a, e.col, 2.4f);
-			if(nn < 96) nw[nn++] = e;
-		}
-		for(int j = 0; j < g_insShownN; ++j) if(g_insShown[j].id) InsStopOne(g_insShown[j].id, g_insShown[j].col, g_insShown[j].lv);		// saiu da lista
-		for(int i = 0; i < nn; ++i) g_insShown[i] = nw[i];
-		g_insShownN = nn;
-		static int s_log = 0;
-		if(s_log < 60) { ++s_log; _MESSAGE("instinct: range %.0f, %d actors in the list, %d listed (green %d, orange %d, red %d, white %d), see-through %s, %d with a shader", range, n, bn, cnt[0], cnt[1], cnt[2], cnt[3], through ? "on" : "off", nn); }
-	}
-
-	void InsStart(PlayerCharacter * player, DWORD now)
-	{
-		g_insFired = 1;
-		InsResolveFx();
-		if(!g_insFx[0]) return;
-		if(!InsSpend(player, g_cfg.insCost * 0.5f)) { _MESSAGE("instinct: not enough resource to start (cost %.1f per second)", g_cfg.insCost); return; }
-		g_insPulse = 0; g_insNext = now; g_insLastDrain = now; g_insAcc = 0.0f; g_insTail = 0;
-		g_insPos = Engine::Position(player);
-		g_insActive = 1;
-		_MESSAGE("instinct: ON (mode %d, brightness %s, cost %.1f/s)", g_cfg.insMode, g_cfg.insBright ? "20%" : "10%", g_cfg.insCost);
-	}
-
-	void InsStep(DWORD now)
-	{
-		PlayerCharacter * player = Engine::Player();
-		if(!player) return;
-		if(g_insStopReq) { g_insStopReq = 0; if(g_insActive || g_insShownN || g_insThroughUsed) InsStopAll("menu or repair"); return; }
-		if(g_insArmed && !g_insFired)
-		{
-			if(!InsSneaking(player)) { g_insArmed = 0; return; }
-			if((DWORD)(now - g_insDown) >= (DWORD)g_cfg.insHoldMs) InsStart(player, now);
-			if(!g_insActive) return;
-		}
-		if(!g_insActive) return;
-		// fins
-		if(g_cfg.insEndStand && !InsSneaking(player)) { InsStopAll("left sneak"); return; }
-		if(g_cfg.insEndCombat && player->IsInCombat()) { InsStopAll("combat started"); return; }
-		if(g_insTail)
-		{
-			if((LONG)(now - g_insTail) >= 0) { InsStopAll("time"); return; }
-			if(g_cfg.insCancelMove)
-			{
-				const NiPoint3 p = Engine::Position(player);
-				const float dx = p.x - g_insPos.x, dy = p.y - g_insPos.y;
-				if(dx * dx + dy * dy > 90.0f * 90.0f) { InsStopAll("moved"); return; }
-			}
-		}
-		// custo continuo por segundo
-		{
-			const DWORD dt = now - g_insLastDrain; g_insLastDrain = now;
-			g_insAcc += g_cfg.insCost * (float)(dt > 500 ? 500 : dt) * 0.001f;
-			if(g_insAcc >= 0.5f)
-			{
-				const float amt = g_insAcc; g_insAcc = 0.0f;
-				if(!InsSpend(player, amt)) { InsStopAll("out of resource"); return; }
-			}
-		}
-		// renovacao do realce: a cada segundo, com o alcance a crescer
-		if((LONG)(now - g_insNext) >= 0)
-		{
-			float mn = g_cfg.insRangeMin, mx = g_cfg.insRangeMax; if(mx < mn) mx = mn;
-			float t = g_insPulse / 3.0f; if(t > 1.0f) t = 1.0f;
-			InsScan(player, mn + (mx - mn) * t);
-			++g_insPulse;
-			g_insNext = now + 800;
-		}
-	}
-
 	// v0.30.0: dispositivo de entrada. Automatico = o 1.o botao carregado depois de carregar o save; o outro dispositivo fica sem efeito no mod.
 	inline bool DeviceAllows(UInt32 dev)
 	{
@@ -2686,14 +2320,6 @@ namespace
 		g_devSeen = (dev == 2) ? 2 : 1;
 		_MESSAGE("input: device detected automatically - %s", dev == 2 ? "gamepad" : "keyboard and mouse");
 	}
-
-	class InsTask : public TaskDelegate
-	{
-	public:
-		virtual void Run(void) { __try { InsStep(GetTickCount()); } __except(EXCEPTION_EXECUTE_HANDLER) { } g_insQueued = 0; }
-		virtual void Dispose(void) { delete this; }
-	};
-	void InsQueue() { if(g_taskIface && InterlockedExchange(&g_insQueued, 1) == 0) g_taskIface->AddTask(new InsTask()); }
 
 	void LockToggle()
 	{
@@ -3689,6 +3315,15 @@ namespace
 		CloseHandle(h);
 	}
 
+	// v0.31.0: assinatura das config.json (caminho + tamanho + data), sem ler o conteudo: se nada mudou desde a ultima vez, usa-se o resultado guardado
+	static unsigned __int64	s_scanSig = 1469598103934665603ULL;
+	static bool				s_hashOnly = false;
+	static void SigMix(const void * p, size_t n)
+	{
+		const unsigned char * b = (const unsigned char *)p;
+		for(size_t i = 0; i < n; ++i) { s_scanSig ^= b[i]; s_scanSig *= 1099511628211ULL; }
+	}
+
 	static void EnvScanDir(const char * dir, UInt32 * mask, int * hits, int * files, int depth)
 	{
 		if(depth > 8 || *files > 6000) return;
@@ -3703,7 +3338,12 @@ namespace
 			char full[MAX_PATH];
 			_snprintf_s(full, sizeof(full), _TRUNCATE, "%s\\%s", dir, fd.cFileName);
 			if(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) EnvScanDir(full, mask, hits, files, depth + 1);
-			else if(!_stricmp(fd.cFileName, "config.json")) { ++*files; EnvScanFile(full, mask, hits); Sleep(1); }		// v0.28.9: em fatias, nao ocupa um nucleo no arranque
+			else if(!_stricmp(fd.cFileName, "config.json"))
+			{
+				++*files;
+				if(s_hashOnly) { SigMix(full, strlen(full)); SigMix(&fd.nFileSizeLow, sizeof(fd.nFileSizeLow)); SigMix(&fd.ftLastWriteTime, sizeof(fd.ftLastWriteTime)); }
+				else { EnvScanFile(full, mask, hits); Sleep(1); }		// v0.28.9: em fatias, nao ocupa um nucleo no arranque
+			}
 		} while(FindNextFileA(h, &fd));
 		FindClose(h);
 	}
@@ -3716,18 +3356,49 @@ namespace
 		char * sl = strrchr(exe, '\\');
 		if(sl) *sl = 0;
 		UInt32 mask = 0; int hits = 0, files = 0;
-		char d[MAX_PATH];
+		char d[MAX_PATH], d2[MAX_PATH];
 		_snprintf_s(d, sizeof(d), _TRUNCATE, "%s\\Data\\Meshes\\Actors\\Character\\animations\\OpenAnimationReplacer", exe);
-		EnvScanDir(d, &mask, &hits, &files, 0);
-		_snprintf_s(d, sizeof(d), _TRUNCATE, "%s\\Data\\Meshes\\Actors\\Character\\_1stperson\\animations\\OpenAnimationReplacer", exe);
-		EnvScanDir(d, &mask, &hits, &files, 0);
-		if(hits == 0) { g_envNeed = 0x3F; _MESSAGE("env: demand scan found no use of SoftTargetEnv.esp in %d config files - every sensor group runs", files); return; }
+		_snprintf_s(d2, sizeof(d2), _TRUNCATE, "%s\\Data\\Meshes\\Actors\\Character\\_1stperson\\animations\\OpenAnimationReplacer", exe);
+		// v0.31.0: cache em Documentos\My Games\Skyrim\SKSE (fora do Data/MO2). Passo 1: so assinatura (listagem de pastas, sem ler ficheiros).
+		char cachePath[MAX_PATH]; cachePath[0] = 0;
+		char docs[MAX_PATH];
+		if(SUCCEEDED(SHGetFolderPathA(NULL, CSIDL_PERSONAL, NULL, 0, docs)))
+			_snprintf_s(cachePath, sizeof(cachePath), _TRUNCATE, "%s\\My Games\\Skyrim\\SKSE\\SoftTargetLE_oar.cache", docs);
+		int filesSig = 0, dummyHits = 0; UInt32 dummyMask = 0;
+		s_scanSig = 1469598103934665603ULL; s_hashOnly = true;
+		EnvScanDir(d, &dummyMask, &dummyHits, &filesSig, 0);
+		EnvScanDir(d2, &dummyMask, &dummyHits, &filesSig, 0);
+		s_hashOnly = false;
+		bool fromCache = false;
+		if(cachePath[0])
+		{
+			FILE * cf = NULL;
+			if(fopen_s(&cf, cachePath, "r") == 0 && cf)
+			{
+				char line[200]; line[0] = 0;
+				if(fgets(line, sizeof(line), cf))
+				{
+					unsigned __int64 sig = 0; unsigned int m = 0; int h = 0, fl = 0;
+					if(sscanf_s(line, "v1 %I64x %x %d %d", &sig, &m, &h, &fl) == 4 && sig == s_scanSig && fl == filesSig)
+					{ mask = (UInt32)m; hits = h; files = fl; fromCache = true; }
+				}
+				fclose(cf);
+			}
+		}
+		if(!fromCache)
+		{
+			EnvScanDir(d, &mask, &hits, &files, 0);
+			EnvScanDir(d2, &mask, &hits, &files, 0);
+			FILE * cf = NULL;
+			if(cachePath[0] && fopen_s(&cf, cachePath, "w") == 0 && cf) { fprintf(cf, "v1 %I64x %x %d %d\n", s_scanSig, (unsigned)mask, hits, files); fclose(cf); }
+		}
+		if(hits == 0) { g_envNeed = 0x3F; _MESSAGE("env: demand scan%s found no use of SoftTargetEnv.esp in %d config files - every sensor group runs", fromCache ? " (cache)" : "", files); return; }
 		if(g_cfg.envJump) mask |= kNeedFwd;
 		if(g_cfg.beamAssist) mask |= kNeedBeam;
 		if(mask & kNeedBeam) mask |= kNeedGround;
 		g_envNeed = (LONG)mask;
-		_MESSAGE("env: demand scan: %d config files, %d uses -> forward %d ground %d front %d walls %d ledge %d beam %d",
-				 files, hits, (mask & kNeedFwd) ? 1 : 0, (mask & kNeedGround) ? 1 : 0, (mask & kNeedFront) ? 1 : 0, (mask & kNeedWall) ? 1 : 0, (mask & kNeedLedge) ? 1 : 0, (mask & kNeedBeam) ? 1 : 0);
+		_MESSAGE("env: demand scan%s: %d config files, %d uses -> forward %d ground %d front %d walls %d ledge %d beam %d",
+				 fromCache ? " (from cache, no files read)" : " (files read, result saved)", files, hits, (mask & kNeedFwd) ? 1 : 0, (mask & kNeedGround) ? 1 : 0, (mask & kNeedFront) ? 1 : 0, (mask & kNeedWall) ? 1 : 0, (mask & kNeedLedge) ? 1 : 0, (mask & kNeedBeam) ? 1 : 0);
 	}
 
 	struct EnvState
@@ -6119,7 +5790,6 @@ namespace
 		_MESSAGE("repair: %s - handing everything back to the game", why);
 		if(g_lockOwn) LockOff("repair");
 		g_active = 0; g_fastHold = 0; g_mvWant = 0; g_sprintOn = 0;
-		g_insStopReq = 1; InsQueue();
 		EnvZero();
 		g_dmkDir = 0; g_dmkCam = 0;
 		if(g_taskIface && !g_dmkPending) { g_dmkPending = 1; g_dmkQueuedAt = GetTickCount(); g_taskIface->AddTask(new DmkTask(0, 0)); }
@@ -6194,7 +5864,7 @@ namespace
 				Sleep(50);
 				continue;
 			}
-			if(MenuBlockedCached()) { g_fastHold = 0; g_mvWant = 0; g_perfLast = 0; if(g_insStopReq) InsQueue(); continue; }
+			if(MenuBlockedCached()) { g_fastHold = 0; g_mvWant = 0; g_perfLast = 0; continue; }
 			if(AIDrivenCached())
 			{
 				if(g_lockOwn) LockOff("the game took control of the player");
@@ -6272,7 +5942,6 @@ namespace
 
 			// Lock-on proprio: valida o alvo e calcula o ponto de mira.
 			if(g_lockOwn) SafeLockTick(player, now);
-			if(g_insArmed || g_insActive || g_insStopReq) InsQueue();
 
 			// Durante a sessao o alvo mais proximo e reavaliado aqui, mesmo sem carregar em nada.
 			if(g_active && !g_lockOwn && !g_cfg.logOnly && now - lastRetarget >= (DWORD)g_cfg.retargetMs)
@@ -7052,39 +6721,8 @@ namespace
 						_MESSAGE("view-input: %s (code %u) | camera state %u | mod wrote camera %lu ms ago | freeze %d | menu %d", cn, (unsigned)button->keyMask, (pc && pc->cameraState) ? (unsigned)pc->cameraState->stateId : 0xFFFFu, (unsigned long)(GetTickCount() - g_camWriteTick), (int)g_lockCamFreeze, (int)MenuBlocksInput());
 					}
 				}
-				// v0.29.0 Instinto: furtivo + manter a tecla do lock; um toque curto continua a ligar o lock (decidido ao largar)
-				bool insConsumed = false;
-				if(g_cfg.insEnabled && !g_frozen)
-				{
-					const bool isLockKey = MatchKey((UInt32)e->deviceType, (int)button->keyMask, g_cfg.lockKey) || (g_cfg.lockPadButton == 1 && e->deviceType == 2 && button->keyMask == 0x0080);
-					if(isLockKey)
-					{
-						PlayerCharacter * ip = Engine::Player();
-						if(pressedNow && ip && !MenuBlocksInput())
-						{
-							if(g_insActive && g_cfg.insMode == 2) { InsStopAll("toggle"); g_insArmed = 0; insConsumed = true; }		// toggle: novo toque desliga
-							else if(InsSneaking(ip))
-							{
-								if(g_insActive) InsStopAll("new press");
-								g_insDev = (UInt32)e->deviceType; g_insCode = (int)button->keyMask; g_insDown = GetTickCount();
-								g_insFired = 0; g_insArmed = 1; insConsumed = true;
-							}
-						}
-						else if(!held && g_insArmed && (UInt32)e->deviceType == g_insDev && (int)button->keyMask == g_insCode)
-						{
-							const bool wasFired = g_insFired != 0;
-							g_insArmed = 0;
-							if(!wasFired) { if(g_cfg.lockEnabled && !MenuBlocksInput()) LockToggle(); }
-							else if(g_insActive)
-							{
-								if(g_cfg.insMode == 0) InsStopAll("released");
-								else if(g_cfg.insMode == 1 && ip) { g_insTail = GetTickCount() + (DWORD)g_cfg.insDurationMs; g_insPos = Engine::Position(ip); }
-							}
-						}
-					}
-				}
 				// Lock-on proprio: tecla de ligar/desligar e de trocar de alvo (so fora de menus).
-				if(pressedNow && !insConsumed && g_cfg.lockEnabled && !MenuBlocksInput())
+				if(pressedNow && g_cfg.lockEnabled && !MenuBlocksInput())
 				{
 					if(MatchKey((UInt32)e->deviceType, (int)button->keyMask, g_cfg.lockKey) || (g_cfg.lockPadButton == 1 && e->deviceType == 2 && button->keyMask == 0x0080)) LockToggle();
 					else if(MatchKey((UInt32)e->deviceType, (int)button->keyMask, g_cfg.lockSwitchKey)) LockSwitch();
