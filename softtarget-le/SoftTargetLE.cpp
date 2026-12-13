@@ -22,7 +22,6 @@
 #include "skse/Hooks_UI.h"
 #include "skse/GameThreads.h"
 #include "skse/GameData.h"
-#include "skse/GameSettings.h"
 #include "skse/GameExtraData.h"
 #include "skse/SafeWrite.h"
 #include "skse/ScaleformMovie.h"
@@ -4404,14 +4403,35 @@ namespace
 	// v0.18.2: camera de 3a pessoa com o lock. Limita o olhar para cima (camera ao chao / a entrar na 1a pessoa por colisao)
 	// e regista 3 s de diagnostico depois de ligar o lock (estado da camera, distancia, inclinacao).
 	// v0.25.0: com o lock e um arco a flecha sai mais reta (valores do mod antigo: arco 0.5/0.0, o jogo usa maiores), reposto ao largar.
-	// v0.31.3: endereco do valor de uma definicao INI pelo nome, pela tabela de definicoes do proprio jogo (SKSE GetINISetting: procura por nome, instantanea).
+	// v0.31.3: endereco do valor de uma definicao INI pelo nome, lendo a lista de definicoes do proprio jogo (INISettingCollection:
+	// lista ligada de {Setting*, next} em +0x10C; Setting = vtable, valor em +4, nome em +8). Instantanea.
 	// Antes percorria 32 MB de memoria do processo duas vezes (uma paragem de ~360 ms na primeira puxada do arco com o lock).
+	// (O GetINISetting do SKSE nao serve: esse codigo nao entra na DLL do plugin.) As duas colecoes sao verificadas pela vtable.
+	struct IniEntry { void * setting; IniEntry * next; };
 	static float * FindIniSettingValue(const char * name)
 	{
+		static const UInt32 kPtr[2] = { 0x01B97F14, 0x01B8FAF8 };		// INISettingCollection (Skyrim.ini), INIPrefSettingCollection (SkyrimPrefs.ini)
+		static const UInt32 kVt[2]  = { 0x0107A64C, 0x0107AC8C };
+		static int s_logged = 0;
 		__try
 		{
-			Setting * st = GetINISetting(name);
-			if(st) return &st->data.f32;
+			for(int k = 0; k < 2; ++k)
+			{
+				UInt8 * col = *(UInt8 **)kPtr[k];
+				if(!col || *(UInt32 *)col != kVt[k])
+				{
+					if(s_logged < 4) { ++s_logged; _MESSAGE("ini settings: collection %d not recognised (object %p, vtable %08X, expected %08X)", k, col, col ? (unsigned)*(UInt32 *)col : 0u, (unsigned)kVt[k]); }
+					continue;
+				}
+				IniEntry * e = (IniEntry *)(col + 0x10C);
+				for(int n = 0; e && n < 20000; ++n, e = e->next)
+				{
+					UInt8 * st = (UInt8 *)e->setting;
+					if(!st) continue;
+					const char * nm = *(const char **)(st + 8);
+					if(nm && _stricmp(nm, name) == 0) return (float *)(st + 4);
+				}
+			}
 		}
 		__except(EXCEPTION_EXECUTE_HANDLER) { }
 		return NULL;
