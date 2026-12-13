@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.31.1 (arco com lock sem deriva da camera; sensores so apos a 1a medicao; cache do OAR na pasta do mod)"
+#define PLUGIN_VERSION_STR	"0.31.2 (ponto do lock pre-carregado; registo da mira do arco; arco sem deriva da camera; sensores so apos a 1a medicao)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -4857,6 +4857,7 @@ namespace
 	//  - dotSkin 2: reticula do Simple Lock-On (LockOnMenu.swf: LockOnWidget.SetTargetPos / Hide);
 	//  - dotSkin 3: reticula do TDM (TDM_Widgets.swf + TDM_Assets0.swf: Widgets.TDM_TargetLockReticle).
 	volatile LONG	g_dotShow = 0;
+	volatile LONG	g_dotPrewarm = 0;		// v0.31.2: 1 = criar o clip (escondido) mesmo sem lock, para o .swf nao ser carregado so no 1o lock (parava a thread ~420 ms)
 	volatile float	g_dotWX = 0.0f, g_dotWY = 0.0f, g_dotWZ = 0.0f;
 	volatile LONG	g_dotPending = 0;
 	volatile DWORD	g_dotQueuedAt = 0;
@@ -5242,7 +5243,7 @@ namespace
 		const DWORD now = GetTickCount();
 		const bool want = (g_dotShow != 0);
 
-		if(!want && s.state == 0) { g_dotShown = 0; return; }			// nada a fazer: nem se cria o clip
+		if(!want && s.state == 0 && !g_dotPrewarm) { g_dotShown = 0; return; }			// nada a fazer: nem se cria o clip
 
 		MenuManager * mm = MenuManager::GetSingleton();
 		UIStringHolder * ui = UIStringHolder::GetSingleton();
@@ -5271,7 +5272,7 @@ namespace
 		// Criar o clip.
 		if(s.state == 0)
 		{
-			if(!want) { g_dotShown = 0; return; }
+			if(!want && !g_dotPrewarm) { g_dotShown = 0; return; }
 			GFxValue root, clip;
 			if(!view->GetVariable(&root, "_root") || !IsObj(root)) { DotFail("cannot reach _root of the HUD"); return; }
 			{
@@ -5998,6 +5999,7 @@ namespace
 					show = true;
 				}
 				g_dotShow = show ? 1 : 0;
+				g_dotPrewarm = (g_gameLive && g_cfg.enabled && g_cfg.dotSkin >= 2 && (g_cfg.dotLock || g_cfg.dotSoft)) ? 1 : 0;		// so os .swf (skins 2 e 3) pesam; os outros desenham-se no plugin
 				DotPump(now);
 			}
 
@@ -6107,6 +6109,25 @@ namespace
 				{
 					s_lastCtr = now; ++s_ctrLogs;
 					_MESSAGE("center: %s | aim point vs screen centre: yaw %.2f deg, pitch %.2f deg", softFP ? "first person" : (bowDrawing ? "bow" : "bow-ready (not drawing)"), g_ctrErrYaw * 57.2958f, g_ctrErrPitch * 57.2958f);
+				}
+			}
+			{
+				// v0.31.2 diagnostico (sem mudar nada): enquanto o arco esta puxado com lock, a cada 100 ms. dt = tempo entre duas voltas desta thread,
+				// frame = ultimo frame / media (ms): se a tremura vier do ritmo do jogo, aparece aqui.
+				static DWORD s_trHold = 0; static int s_trHoldN = 0; static bool s_trWas = false;
+				const bool hold = g_lockOwn && bowDrawing;
+				if(hold && !s_trWas) { s_trHoldN = 0; _MESSAGE("holdtrace: start (profile %s, lock target %08X)", coeusProfile ? "FreeCam" : "normal", (unsigned)g_lastTargetId); }
+				s_trWas = hold;
+				if(hold && s_trHoldN < 1500 && (DWORD)(now - s_trHold) >= 100)
+				{
+					s_trHold = now; ++s_trHoldN;
+					UInt8 * hcs = ThirdPersonStatePtr();
+					const NiPoint3 hme = Engine::Position(player);
+					const float hdx = g_lockCenter[0] - hme.x, hdy = g_lockCenter[1] - hme.y;
+					_MESSAGE("holdtrace: aim yaw %.2f pitch %.2f deg | body yaw %.2f | camera yaw %.2f offset %.2f | dist %.0f | dt %.0f ms | frame %.0f / avg %.0f ms | raw %d",
+							 g_ctrErrYaw * 57.2958f, g_ctrErrPitch * 57.2958f, Engine::Rotation(player).z * 57.2958f,
+							 hcs ? *(float *)(hcs + 0x5C) * 57.2958f : 0.0f, hcs ? *(float *)(hcs + 0xAC) * 57.2958f : 0.0f,
+							 sqrtf(hdx * hdx + hdy * hdy), dt * 1000.0f, g_frameLastMs, g_frameMs, bowRaw ? 1 : 0);
 				}
 			}
 			{

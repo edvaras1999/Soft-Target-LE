@@ -1,7 +1,7 @@
 # SoftTarget LE
 
 Plugin SKSE **sin scripts Papyrus en el juego** para Skyrim LE 1.9.32 + SKSE 1.7.3, con menú MCM de SkyUI.
-Versión actual: **0.31.1** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
+Versión actual: **0.31.2** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
 Versión en portugués: [README.pt.md](README.pt.md).
 
 ## Qué hace
@@ -41,6 +41,10 @@ Pestaña **Actions** > "Build SoftTarget LE" > Run workflow (también corre en c
 
 ## API para otros plugins
 La DLL exporta `SoftTarget_GetLockedFormID` y `SoftTarget_GetAssistFormID` (FormID del objetivo del lock y del objetivo de ayuda). La documentación de la API y de los sensores RaySense (para aplicarlos directamente en Themis OAR) se entregará en un documento aparte.
+
+## Cambios de la 0.31.2
+- El punto del lock (`.swf`) se precarga al cargar la partida, escondido, en lugar de en el primer lock (antes paraba el hilo del lock unos 420 ms).
+- Diagnóstico (no cambia el comportamiento): con el arco tirado y el lock activo, el log escribe cada 100 ms `holdtrace:` (error de yaw, cámara, cuerpo, distancia, tiempo entre vueltas del hilo y tiempo de frame), para medir el pequeño temblor.
 
 ## Cambios de la 0.31.1
 - Arco con lock: la corrección de la inclinación de la cámara ya no se acumula hasta el máximo (63°). Solo corrige mientras la cámara responde, con un límite de 8° respecto al inicio del tiro; al soltar, vuelve sola.
