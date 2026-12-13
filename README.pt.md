@@ -1,0 +1,37 @@
+# SoftTarget LE (português)
+
+Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.31.3** (fase 1). Versão em espanhol: [README.md](README.md).
+
+## Resumo
+Lock-On próprio (F / M3 / R3), SoftTarget (perfil FreeCam/Coeus), previsão de disparo, perfis Normal e FreeCam, sensores do ambiente estilo RaySense (para animações OAR), ajuda em vigas e bordas, DMK/Keytrace, interruptor geral e Reparar, pausa nos menus, escolha do dispositivo de entrada. Detalhes e instalação: ver o README em espanhol.
+
+## Atualizar de uma versão anterior
+Substituir `SoftTargetLE.ini` por inteiro e apagar `Textures\Effects\Gradients\SoftTarget_*.dds` (eram do Instinto).
+
+## Compilar
+Aba **Actions** > "Build SoftTarget LE" > Run workflow. Descarregar o artefacto **SoftTargetLE-instalacao** e instalar com o MO2.
+
+## v0.31.3
+- **`Keytrace.esp` próprio** (no pacote, `Data/Keytrace.esp`): os 4 efeitos 801 a 804 que os packs DAR/OAR testam com `HasMagicEffect`, **sem condições e sem feitiços**. Quem responde é a DLL, por isso os efeitos nunca ficam ativos. Substitui o `Keytrace.esp` original: com o original os menus (Ordinator, lockpick) ficavam sem resposta no teste do autor. Tem de carregar **no lugar** do original (mesmos FormIDs locais 000801..000804, os packs continuam a funcionar).
+- A primeira puxada de arco com o lock já não tem uma paragem de ~360 ms: a definição INI da inclinação da flecha é procurada na tabela de definições do jogo (`GetINISetting` do SKSE) em vez de percorrer 32 MB de memória.
+
+## v0.31.2
+- O ponto do lock (`.swf`) é pré-carregado ao carregar o save, escondido, em vez de no primeiro lock (parava a thread do lock uns 420 ms).
+- Diagnóstico (sem mudar comportamento): com o arco puxado e o lock ligado, o log escreve `holdtrace:` a cada 100 ms para medir a tremedeira ligeira.
+
+## v0.31.1
+- Arco com lock: a correção da inclinação da câmera deixa de acumular até ao máximo (63°); só corrige enquanto a câmera responde, com limite de 8° em relação ao início do puxão.
+- Sensores de parede só valem depois da 1ª medição (corrige o idle da parede segundos depois de carregar o save); globais do `SoftTargetEnv.esp` gravados no save são postos a zero ao carregar, desligar e reparar.
+- Cache do scan do OAR na pasta do mod (ao lado da DLL; o pacote traz o ficheiro vazio).
+
+## v0.31.0
+- Instinto removido por completo (código, aba do MCM, chaves do ini, shaders e feitiços do ESP); passa a mod independente.
+- Cache do scan do OAR (sem o pico de CPU em cada carregamento).
+- `SoftTarget.esp` só com a quest do MCM.
+- Mantém tudo da v0.30.0 (interruptor geral / Reparar, pausa nos menus, dispositivo, MCM por cliques).
+
+## Histórico
+- v0.30.0: interruptor geral e reparar, `MenuFreeze`, `InputDevice`, listas do MCM como linhas de clique.
+- v0.29.x: Instinto (removido na 0.31.0).
+
+Licença: GPL-3.0.

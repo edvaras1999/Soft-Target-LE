@@ -1,7 +1,7 @@
 # SoftTarget LE
 
 Plugin SKSE **sin scripts Papyrus en el juego** para Skyrim LE 1.9.32 + SKSE 1.7.3, con menú MCM de SkyUI.
-Versión actual: **0.31.2** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
+Versión actual: **0.31.3** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
 Versión en portugués: [README.pt.md](README.pt.md).
 
 ## Qué hace
@@ -41,6 +41,10 @@ Pestaña **Actions** > "Build SoftTarget LE" > Run workflow (también corre en c
 
 ## API para otros plugins
 La DLL exporta `SoftTarget_GetLockedFormID` y `SoftTarget_GetAssistFormID` (FormID del objetivo del lock y del objetivo de ayuda). La documentación de la API y de los sensores RaySense (para aplicarlos directamente en Themis OAR) se entregará en un documento aparte.
+
+## Cambios de la 0.31.3
+- **`Keytrace.esp` propio** (en el paquete, `Data/Keytrace.esp`): los 4 efectos 801 a 804 que usan los packs DAR/OAR con `HasMagicEffect`, **sin condiciones y sin hechizos**. Es quien responde la DLL, por lo que los efectos nunca se activan. Sustituye al `Keytrace.esp` original: con el original, los menús (Ordinator, ganzúa) quedaban sin respuesta en la prueba del autor. Debe cargarse **en lugar** del original (misma FormID local 000801..000804, los packs siguen funcionando).
+- La primera vez que se tensa el arco con el lock ya no hay una parada de unos 360 ms: la definición INI de la inclinación de la flecha se busca en la tabla de ajustes del juego (`GetINISetting` de SKSE) en vez de recorrer 32 MB de memoria.
 
 ## Cambios de la 0.31.2
 - El punto del lock (`.swf`) se precarga al cargar la partida, escondido, en lugar de en el primer lock (antes paraba el hilo del lock unos 420 ms).

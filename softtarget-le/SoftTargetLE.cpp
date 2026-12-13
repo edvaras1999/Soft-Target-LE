@@ -22,6 +22,7 @@
 #include "skse/Hooks_UI.h"
 #include "skse/GameThreads.h"
 #include "skse/GameData.h"
+#include "skse/GameSettings.h"
 #include "skse/GameExtraData.h"
 #include "skse/SafeWrite.h"
 #include "skse/ScaleformMovie.h"
@@ -38,7 +39,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.31.2 (ponto do lock pre-carregado; registo da mira do arco; arco sem deriva da camera; sensores so apos a 1a medicao)"
+#define PLUGIN_VERSION_STR	"0.31.3 (Keytrace.esp proprio sem condicoes; definicoes INI do arco sem varrer a memoria)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -177,7 +178,7 @@ namespace
 		float	lockSoftSpeedDeg;	// velocidade maxima do puxao, graus por segundo
 		float	lockSoftDeadZone;	// zona morta, graus
 		// ---- v0.15.0: compatibilidade DMK (variaveis de animacao do jogador para pacotes OAR)
-		int		dmkKeytrace;		// 1 = adiciona uma vez as 4 habilidades do Keytrace.esp (LE) ao jogador (pacotes que usam HasMagicEffect Keytrace)
+		int		dmkKeytrace;		// 1 = mascara Keytrace ligada: a DLL responde HasMagicEffect dos 4 efeitos do Keytrace.esp (pacotes que o usam); nao adiciona habilidades
 		int		levelPosture;		// 1 = ao sair da 1a pessoa (sem lock/arco) a inclinacao do corpo volta ao nivel
 		int		dmkCompat;			// 1 = publica DirecionalCycleMoveset (direcao do movimento) e CameraMovementCMF (direcao da camera)
 		// ---- v0.18.2
@@ -4403,46 +4404,14 @@ namespace
 	// v0.18.2: camera de 3a pessoa com o lock. Limita o olhar para cima (camera ao chao / a entrar na 1a pessoa por colisao)
 	// e regista 3 s de diagnostico depois de ligar o lock (estado da camera, distancia, inclinacao).
 	// v0.25.0: com o lock e um arco a flecha sai mais reta (valores do mod antigo: arco 0.5/0.0, o jogo usa maiores), reposto ao largar.
-	// Procura no processo o objeto "Setting" de uma definicao INI pelo nome (vtable, valor, ponteiro do nome) e devolve o endereco do valor.
+	// v0.31.3: endereco do valor de uma definicao INI pelo nome, pela tabela de definicoes do proprio jogo (SKSE GetINISetting: procura por nome, instantanea).
+	// Antes percorria 32 MB de memoria do processo duas vezes (uma paragem de ~360 ms na primeira puxada do arco com o lock).
 	static float * FindIniSettingValue(const char * name)
 	{
-		const size_t len = strlen(name) + 1;
-		UInt32 strAt[4]; int ns = 0;
-		const UInt32 lo = 0x00400000, hi = 0x02400000;
 		__try
 		{
-			MEMORY_BASIC_INFORMATION mi;
-			for(UInt32 a = lo; a < hi && ns < 4; )
-			{
-				if(!VirtualQuery((void *)a, &mi, sizeof(mi))) break;
-				const UInt32 b = (UInt32)mi.BaseAddress, e = b + (UInt32)mi.RegionSize;
-				if(mi.State == MEM_COMMIT && !(mi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) && e - b >= len)
-				{
-					for(UInt32 q = b; q + len <= e && ns < 4; ++q)
-						if(*(const char *)q == name[0] && memcmp((const void *)q, name, len) == 0) strAt[ns++] = q;
-				}
-				a = e > a ? e : a + 0x1000;
-			}
-			for(int k = 0; k < ns; ++k)
-			{
-				for(UInt32 a = lo; a < hi; )
-				{
-					if(!VirtualQuery((void *)a, &mi, sizeof(mi))) break;
-					const UInt32 b = (UInt32)mi.BaseAddress, e = b + (UInt32)mi.RegionSize;
-					if(mi.State == MEM_COMMIT && (mi.Protect & (PAGE_READWRITE | PAGE_WRITECOPY)) && !(mi.Protect & PAGE_GUARD))
-					{
-						for(UInt32 q = (b + 3) & ~3u; q + 4 <= e; q += 4)
-						{
-							if(*(const UInt32 *)q == strAt[k] && q >= b + 8)
-							{
-								const UInt32 vt = *(const UInt32 *)(q - 8);
-								if(vt >= lo && vt < hi) return (float *)(q - 4);
-							}
-						}
-					}
-					a = e > a ? e : a + 0x1000;
-				}
-			}
+			Setting * st = GetINISetting(name);
+			if(st) return &st->data.f32;
 		}
 		__except(EXCEPTION_EXECUTE_HANDLER) { }
 		return NULL;
