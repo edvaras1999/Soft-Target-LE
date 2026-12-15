@@ -1,6 +1,6 @@
 # SoftTarget LE (português)
 
-Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.31.3** (fase 1). Versão em espanhol: [README.md](README.md).
+Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.31.4** (fase 1). Versão em espanhol: [README.md](README.md).
 
 ## Resumo
 Lock-On próprio (F / M3 / R3), SoftTarget (perfil FreeCam/Coeus), previsão de disparo, perfis Normal e FreeCam, sensores do ambiente estilo RaySense (para animações OAR), ajuda em vigas e bordas, DMK/Keytrace, interruptor geral e Reparar, pausa nos menus, escolha do dispositivo de entrada. Detalhes e instalação: ver o README em espanhol.
@@ -10,6 +10,11 @@ Substituir `SoftTargetLE.ini` por inteiro e apagar `Textures\Effects\Gradients\S
 
 ## Compilar
 Aba **Actions** > "Build SoftTarget LE" > Run workflow. Descarregar o artefacto **SoftTargetLE-instalacao** e instalar com o MO2.
+
+## v0.31.4
+- Três interruptores de diagnóstico no `.ini` (secção 9), todos a `1` = comportamento normal, para descobrir conflitos com outros mods: `HookConditionTable` (desvio na tabela de condições), `DotPrewarm` (pré-carga do ponto `.swf`) e `ExternalLink` (conversa com o Coeus e o LockOn.dll). Exigem reiniciar o jogo.
+- Os nomes dos menus extra (`MenuBlocksInput`) são criados uma só vez e de forma segura entre threads.
+- O fecho automático do diário/MCM já não pode lançar várias threads em paralelo (a marca de ocupado só é libertada quando a thread acaba).
 
 ## v0.31.3
 - **`Keytrace.esp` próprio** (no pacote, `Data/Keytrace.esp`): os 4 efeitos 801 a 804 que os packs DAR/OAR testam com `HasMagicEffect`, **sem condições e sem feitiços**. Quem responde é a DLL, por isso os efeitos nunca ficam ativos. Substitui o `Keytrace.esp` original: com o original os menus (Ordinator, lockpick) ficavam sem resposta no teste do autor. Tem de carregar **no lugar** do original (mesmos FormIDs locais 000801..000804, os packs continuam a funcionar).

@@ -1,7 +1,7 @@
 # SoftTarget LE
 
 Plugin SKSE **sin scripts Papyrus en el juego** para Skyrim LE 1.9.32 + SKSE 1.7.3, con menú MCM de SkyUI.
-Versión actual: **0.31.3** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
+Versión actual: **0.31.4** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
 Versión en portugués: [README.pt.md](README.pt.md).
 
 ## Qué hace
@@ -41,6 +41,11 @@ Pestaña **Actions** > "Build SoftTarget LE" > Run workflow (también corre en c
 
 ## API para otros plugins
 La DLL exporta `SoftTarget_GetLockedFormID` y `SoftTarget_GetAssistFormID` (FormID del objetivo del lock y del objetivo de ayuda). La documentación de la API y de los sensores RaySense (para aplicarlos directamente en Themis OAR) se entregará en un documento aparte.
+
+## Cambios de la 0.31.4
+- Tres interruptores de diagnóstico en el `.ini` (sección 9), todos a `1` = comportamiento normal, para localizar conflictos con otros mods: `HookConditionTable` (desvío en la tabla de condiciones), `DotPrewarm` (precarga del punto `.swf`) y `ExternalLink` (comunicación con Coeus y LockOn.dll). Requieren reiniciar el juego.
+- Los nombres de los menús extra (`MenuBlocksInput`) se crean una sola vez y de forma segura entre hilos.
+- El cierre automático del diario/MCM ya no puede lanzar varios hilos en paralelo (la marca de ocupado se libera al terminar el hilo).
 
 ## Cambios de la 0.31.3
 - **`Keytrace.esp` propio** (en el paquete, `Data/Keytrace.esp`): los 4 efectos 801 a 804 que usan los packs DAR/OAR con `HasMagicEffect`, **sin condiciones y sin hechizos**. Es quien responde la DLL, por lo que los efectos nunca se activan. Sustituye al `Keytrace.esp` original: con el original, los menús (Ordinator, ganzúa) quedaban sin respuesta en la prueba del autor. Debe cargarse **en lugar** del original (misma FormID local 000801..000804, los packs siguen funcionando).

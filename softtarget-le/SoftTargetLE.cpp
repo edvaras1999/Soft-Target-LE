@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.31.3 (Keytrace.esp proprio sem condicoes; definicoes INI do arco sem varrer a memoria)"
+#define PLUGIN_VERSION_STR	"0.31.4 (interruptores de diagnostico; nomes de menu criados uma so vez; fecho do menu sem threads em paralelo)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -93,6 +93,9 @@ namespace
 		int		profileAuto;	// v0.27.0: 1 = perfil automatico (arma na mao = FreeCam/Coeus, senao normal)
 		int		dmkMode;		// v0.27.0: 0 desligado, 1 ligado, 2 so em combate (variaveis DMK)
 		int		ktMode;			// v0.27.0: 0 desligado, 1 ligado, 2 so em combate com lock/SoftTarget (mascara Keytrace)
+		int		hookCond;		// v0.31.4 (diagnostico): 1 = desvio na tabela de condicoes (HasMagicEffect)
+		int		dotPrewarmOn;	// v0.31.4 (diagnostico): 1 = carregar o ponto (.swf) escondido ao carregar o save
+		int		extLink;		// v0.31.4 (diagnostico): 1 = falar com o Coeus e o LockOn.dll
 		int		profileMode;	// 0 = normal (sem TDM, ou Coeus com EnableUnsheathed=0), 1 = TDM (movimento direcional)
 		int		lockOnSwitchKey;// tecla para trocar de alvo no lock-on (0 = a que a LockOn.dll indica)
 		int		allowReanimated;// 1 = aceita inimigos reanimados / sem estado de vida normal
@@ -358,6 +361,9 @@ namespace
 		{ "LevelPosture",			'i', &g_cfg.levelPosture,		1.0f },
 		{ "DmkMode",				'i', &g_cfg.dmkMode,			0.0f },
 		{ "KeytraceMode",			'i', &g_cfg.ktMode,			2.0f },
+		{ "HookConditionTable",		'i', &g_cfg.hookCond,			1.0f },
+		{ "DotPrewarm",				'i', &g_cfg.dotPrewarmOn,		1.0f },
+		{ "ExternalLink",			'i', &g_cfg.extLink,			1.0f },
 		{ "BowReleaseTailMs",		'i', &g_cfg.bowReleaseTailMs,	400.0f },
 		{ "LosWaitMs",				'i', &g_cfg.losWaitMs,			40.0f },
 		{ "LosGraceMs",				'i', &g_cfg.losGraceMs,			1500.0f },
@@ -716,6 +722,7 @@ namespace
 
 	void ResolveExternal()
 	{
+		if(!g_cfg.extLink) { _MESSAGE("external: ExternalLink=0 - Coeus and LockOn.dll are not queried (diagnostic)"); return; }
 		HMODULE h = GetModuleHandleA("LockOn.dll");
 		if(h)
 		{
@@ -1941,7 +1948,12 @@ namespace
 	static BSFixedString ** ExtraMenuNames()
 	{
 		static BSFixedString * ex[8];
-		if(!ex[0]) for(int i = 0; i < 8; ++i) ex[i] = new BSFixedString(kExtraMenuNames[i]);
+		static volatile LONG s_state = 0;		// v0.31.4: 0 = por criar, 1 = a criar, 2 = pronto (so uma thread cria; as outras veem entradas vazias, que sao saltadas)
+		if(s_state != 2 && InterlockedCompareExchange(&s_state, 1, 0) == 0)
+		{
+			for(int i = 0; i < 8; ++i) ex[i] = new BSFixedString(kExtraMenuNames[i]);
+			InterlockedExchange(&s_state, 2);
+		}
 		return ex;
 	}
 
@@ -2945,6 +2957,7 @@ namespace
 	void KtInstall()
 	{
 		if(g_ktInstalled) return;
+		if(!g_cfg.hookCond) { _MESSAGE("keytrace-mask: HookConditionTable=0 - the condition table is not hooked (diagnostic)"); return; }
 		static const UInt8 kPro[] = { 0x8B,0x44,0x24,0x04, 0x56, 0x8B,0x74,0x24,0x14, 0xC7,0x06,0,0,0,0, 0xC7,0x46,0x04,0,0,0,0, 0x85,0xC0, 0x74,0x3B };
 		bool ok = false;
 		__try
@@ -5807,6 +5820,7 @@ namespace
 	void RepairRequest() { g_repairReq = 1; }
 
 	// Fecha o diario/MCM (ESC ate o menu do diario deixar de estar aberto, no maximo 5 vezes)
+	static volatile LONG g_closeMenusBusy = 0;		// v0.31.4: so larga quando a thread acaba (antes largava logo a seguir ao CreateThread)
 	DWORD WINAPI CloseMenusThread(LPVOID)
 	{
 		Sleep(900);
@@ -5824,16 +5838,14 @@ namespace
 			TapKey(1);		// ESC
 			Sleep(550);
 		}
+		InterlockedExchange(&g_closeMenusBusy, 0);
 		return 0;
 	}
 	void CloseMenusStart()
 	{
-		static volatile LONG s_busy = 0;
-		if(InterlockedExchange(&s_busy, 1)) return;
+		if(InterlockedExchange(&g_closeMenusBusy, 1)) return;
 		HANDLE h = CreateThread(NULL, 0, CloseMenusThread, NULL, 0, NULL);
-		if(h) CloseHandle(h);
-		Sleep(0);
-		s_busy = 0;
+		if(h) CloseHandle(h); else InterlockedExchange(&g_closeMenusBusy, 0);
 	}
 
 	DWORD WINAPI TurnThread(LPVOID)
@@ -5988,7 +6000,7 @@ namespace
 					show = true;
 				}
 				g_dotShow = show ? 1 : 0;
-				g_dotPrewarm = (g_gameLive && g_cfg.enabled && g_cfg.dotSkin >= 2 && (g_cfg.dotLock || g_cfg.dotSoft)) ? 1 : 0;		// so os .swf (skins 2 e 3) pesam; os outros desenham-se no plugin
+				g_dotPrewarm = (g_gameLive && g_cfg.enabled && g_cfg.dotSkin >= 2 && g_cfg.dotPrewarmOn && (g_cfg.dotLock || g_cfg.dotSoft)) ? 1 : 0;		// so os .swf (skins 2 e 3) pesam; os outros desenham-se no plugin
 				DotPump(now);
 			}
 
