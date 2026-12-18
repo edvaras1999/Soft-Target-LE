@@ -13,6 +13,7 @@ Aba **Actions** > "Build SoftTarget LE" > Run workflow. Descarregar o artefacto 
 
 ## v0.31.4
 - Três interruptores de diagnóstico no `.ini` (secção 9), todos a `1` = comportamento normal, para descobrir conflitos com outros mods: `HookConditionTable` (desvio na tabela de condições), `DotPrewarm` (pré-carga do ponto `.swf`) e `ExternalLink` (conversa com o Coeus e o LockOn.dll). Exigem reiniciar o jogo.
+- 0.31.5: mais dois interruptores de diagnóstico no `.ini` (secção 9): `DiagThreadsOff` (soma das threads que NÃO são criadas: 1 giro, 2 movimento, 4 hold, 8 dmk, 16 ambiente, 32 salto, 64 timeBeginPeriod) e `DiagInputSink` (0 = não regista o receptor de input). Os valores por defeito são o comportamento normal. Servem para localizar o conflito com o Coeus.
 - Os nomes dos menus extra (`MenuBlocksInput`) são criados uma só vez e de forma segura entre threads.
 - O fecho automático do diário/MCM já não pode lançar várias threads em paralelo (a marca de ocupado só é libertada quando a thread acaba).
 

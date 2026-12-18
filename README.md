@@ -44,6 +44,7 @@ La DLL exporta `SoftTarget_GetLockedFormID` y `SoftTarget_GetAssistFormID` (Form
 
 ## Cambios de la 0.31.4
 - Tres interruptores de diagnóstico en el `.ini` (sección 9), todos a `1` = comportamiento normal, para localizar conflictos con otros mods: `HookConditionTable` (desvío en la tabla de condiciones), `DotPrewarm` (precarga del punto `.swf`) y `ExternalLink` (comunicación con Coeus y LockOn.dll). Requieren reiniciar el juego.
+- 0.31.5: dos interruptores de diagnóstico más en el `.ini` (sección 9): `DiagThreadsOff` (suma de hilos que NO se crean: 1 giro, 2 movimiento, 4 hold, 8 dmk, 16 entorno, 32 salto, 64 timeBeginPeriod) y `DiagInputSink` (0 = no registrar el receptor de input). Valores por defecto = comportamiento normal. Sirven para localizar el conflicto con Coeus.
 - Los nombres de los menús extra (`MenuBlocksInput`) se crean una sola vez y de forma segura entre hilos.
 - El cierre automático del diario/MCM ya no puede lanzar varios hilos en paralelo (la marca de ocupado se libera al terminar el hilo).
 

@@ -38,7 +38,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.31.4 (interruptores de diagnostico; nomes de menu criados uma so vez; fecho do menu sem threads em paralelo)"
+#define PLUGIN_VERSION_STR	"0.31.5 (diagnostico: DiagThreadsOff e DiagInputSink para localizar o conflito com o Coeus)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -96,6 +96,8 @@ namespace
 		int		hookCond;		// v0.31.4 (diagnostico): 1 = desvio na tabela de condicoes (HasMagicEffect)
 		int		dotPrewarmOn;	// v0.31.4 (diagnostico): 1 = carregar o ponto (.swf) escondido ao carregar o save
 		int		extLink;		// v0.31.4 (diagnostico): 1 = falar com o Coeus e o LockOn.dll
+		int		diagThreadsOff;	// v0.31.5 (diagnostico): mascara de threads que NAO sao criadas (1 turn, 2 move, 4 hold, 8 dmk, 16 env, 32 jump, 64 timeBeginPeriod)
+		int		diagSink;		// v0.31.5 (diagnostico): 1 = regista o receptor de input; 0 = nao regista
 		int		profileMode;	// 0 = normal (sem TDM, ou Coeus com EnableUnsheathed=0), 1 = TDM (movimento direcional)
 		int		lockOnSwitchKey;// tecla para trocar de alvo no lock-on (0 = a que a LockOn.dll indica)
 		int		allowReanimated;// 1 = aceita inimigos reanimados / sem estado de vida normal
@@ -364,6 +366,8 @@ namespace
 		{ "HookConditionTable",		'i', &g_cfg.hookCond,			1.0f },
 		{ "DotPrewarm",				'i', &g_cfg.dotPrewarmOn,		1.0f },
 		{ "ExternalLink",			'i', &g_cfg.extLink,			1.0f },
+		{ "DiagThreadsOff",			'i', &g_cfg.diagThreadsOff,	0.0f },
+		{ "DiagInputSink",			'i', &g_cfg.diagSink,			1.0f },
 		{ "BowReleaseTailMs",		'i', &g_cfg.bowReleaseTailMs,	400.0f },
 		{ "LosWaitMs",				'i', &g_cfg.losWaitMs,			40.0f },
 		{ "LosGraceMs",				'i', &g_cfg.losGraceMs,			1500.0f },
@@ -6943,17 +6947,19 @@ namespace
 
 			case SKSEMessagingInterface::kMessage_InputLoaded:
 			{
-				timeBeginPeriod(1);		// v0.28.1: Sleep(1) das threads a ~1 ms em vez de ~15 ms
+				const int off = g_cfg.diagThreadsOff;
+				if(off || !g_cfg.diagSink) _MESSAGE("DIAGNOSTIC: DiagThreadsOff=%d DiagInputSink=%d (threads disabled by mask: turn=%d move=%d hold=%d dmk=%d env=%d jump=%d timeBeginPeriod=%d)", off, g_cfg.diagSink, (off & 1) != 0, (off & 2) != 0, (off & 4) != 0, (off & 8) != 0, (off & 16) != 0, (off & 32) != 0, (off & 64) != 0);
+				if(!(off & 64)) timeBeginPeriod(1);		// v0.28.1: Sleep(1) das threads a ~1 ms em vez de ~15 ms
 				InputEventDispatcher * dispatcher = *g_inputEventDispatcher;
 				if(!dispatcher) { _MESSAGE("input dispatcher not available - the mod will not work"); break; }
-				dispatcher->AddEventSink(&g_sink);
-				g_thr[kThrTurn] = CreateThread(NULL, 0, TurnThread, NULL, 0, NULL);
-				g_thr[kThrMv] = CreateThread(NULL, 0, MvThread, NULL, 0, NULL);
-				g_thr[kThrHold] = CreateThread(NULL, 0, HoldThread, NULL, 0, NULL);
+				if(g_cfg.diagSink) dispatcher->AddEventSink(&g_sink);
+				if(!(off & 1))  g_thr[kThrTurn] = CreateThread(NULL, 0, TurnThread, NULL, 0, NULL);
+				if(!(off & 2))  g_thr[kThrMv] = CreateThread(NULL, 0, MvThread, NULL, 0, NULL);
+				if(!(off & 4))  g_thr[kThrHold] = CreateThread(NULL, 0, HoldThread, NULL, 0, NULL);
 				DmkInit();
-				g_thr[kThrDmk] = CreateThread(NULL, 0, DmkThread, NULL, 0, NULL);
-				g_thr[kThrEnv] = CreateThread(NULL, 0, EnvThread, NULL, 0, NULL);
-				g_thr[kThrJump] = CreateThread(NULL, 0, EnvJumpThread, NULL, 0, NULL);
+				if(!(off & 8))  g_thr[kThrDmk] = CreateThread(NULL, 0, DmkThread, NULL, 0, NULL);
+				if(!(off & 16)) g_thr[kThrEnv] = CreateThread(NULL, 0, EnvThread, NULL, 0, NULL);
+				if(!(off & 32)) g_thr[kThrJump] = CreateThread(NULL, 0, EnvJumpThread, NULL, 0, NULL);
 				// as threads que nao sao criticas correm com prioridade abaixo do normal
 				if(g_thr[kThrDmk]) SetThreadPriority(g_thr[kThrDmk], THREAD_PRIORITY_BELOW_NORMAL);
 				if(g_thr[kThrEnv]) SetThreadPriority(g_thr[kThrEnv], THREAD_PRIORITY_BELOW_NORMAL);
