@@ -39,7 +39,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.32.0 (menu KHA-OS; correr ignora Beam/Edge; Edge solta mais cedo; trilho da viga mais suave; Wall Lean com atraso, sem portas nem dialogos)"
+#define PLUGIN_VERSION_STR	"0.32.1 (corrige DiagInputSink lido antes do ini; menu KHA-OS; correr ignora Beam/Edge; Edge solta mais cedo; trilho da viga mais suave; Wall Lean com atraso, sem portas nem dialogos)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -7030,12 +7030,17 @@ namespace
 
 			case SKSEMessagingInterface::kMessage_InputLoaded:
 			{
-				const int off = g_cfg.diagThreadsOff;
-				if(off || !g_cfg.diagSink) _MESSAGE("DIAGNOSTIC: DiagThreadsOff=%d DiagInputSink=%d (threads disabled by mask: turn=%d move=%d hold=%d dmk=%d env=%d jump=%d timeBeginPeriod=%d)", off, g_cfg.diagSink, (off & 1) != 0, (off & 2) != 0, (off & 4) != 0, (off & 8) != 0, (off & 16) != 0, (off & 32) != 0, (off & 64) != 0);
+				// v0.32.1: InputLoaded chega ANTES de DataLoaded (onde o .ini e lido): as duas chaves de diagnostico lem-se aqui directamente do ficheiro
+				// (na 0.31.5/0.32.0 liam-se de g_cfg ainda a zero e o receptor de input nunca era registado).
+				ResolveIniPath();
+				const int off = (int)GetPrivateProfileIntA("SoftTarget", "DiagThreadsOff", 0, g_iniPath);
+				const int diagSink = (int)GetPrivateProfileIntA("SoftTarget", "DiagInputSink", 1, g_iniPath);
+				_MESSAGE("DIAGNOSTIC: DiagThreadsOff=%d DiagInputSink=%d (ini: %s)", off, diagSink, g_iniPath);
+				if(off || !diagSink) _MESSAGE("DIAGNOSTIC: threads disabled by mask: turn=%d move=%d hold=%d dmk=%d env=%d jump=%d timeBeginPeriod=%d)", (off & 1) != 0, (off & 2) != 0, (off & 4) != 0, (off & 8) != 0, (off & 16) != 0, (off & 32) != 0, (off & 64) != 0);
 				if(!(off & 64)) timeBeginPeriod(1);		// v0.28.1: Sleep(1) das threads a ~1 ms em vez de ~15 ms
 				InputEventDispatcher * dispatcher = *g_inputEventDispatcher;
 				if(!dispatcher) { _MESSAGE("input dispatcher not available - the mod will not work"); break; }
-				if(g_cfg.diagSink) dispatcher->AddEventSink(&g_sink);
+				if(diagSink) dispatcher->AddEventSink(&g_sink);
 				if(!(off & 1))  g_thr[kThrTurn] = CreateThread(NULL, 0, TurnThread, NULL, 0, NULL);
 				if(!(off & 2))  g_thr[kThrMv] = CreateThread(NULL, 0, MvThread, NULL, 0, NULL);
 				if(!(off & 4))  g_thr[kThrHold] = CreateThread(NULL, 0, HoldThread, NULL, 0, NULL);
