@@ -4,3 +4,9 @@ SKSEPlugin_Query
 SKSEPlugin_Load
 SoftTarget_GetLockedFormID
 SoftTarget_GetAssistFormID
+KHAOS_Query
+KHAOS_SetHosted
+KHAOS_ToggleMenu
+KHAOS_IsMenuOpen
+KHAOS_RenderFrame
+KHAOS_ProcessWndProc

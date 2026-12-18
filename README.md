@@ -1,7 +1,7 @@
 # SoftTarget LE
 
 Plugin SKSE **sin scripts Papyrus en el juego** para Skyrim LE 1.9.32 + SKSE 1.7.3, con menú MCM de SkyUI.
-Versión actual: **0.31.4** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
+Versión actual: **0.32.0** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
 Versión en portugués: [README.pt.md](README.pt.md).
 
 ## Qué hace
@@ -41,6 +41,14 @@ Pestaña **Actions** > "Build SoftTarget LE" > Run workflow (también corre en c
 
 ## API para otros plugins
 La DLL exporta `SoftTarget_GetLockedFormID` y `SoftTarget_GetAssistFormID` (FormID del objetivo del lock y del objetivo de ayuda). La documentación de la API y de los sensores RaySense (para aplicarlos directamente en Themis OAR) se entregará en un documento aparte.
+
+## Cambios de la 0.32.0
+- **Menú KHA-OS**: la DLL exporta la API v2 de KHA-OS (`KHAOS_Query`, `KHAOS_SetHosted`, `KHAOS_ToggleMenu`, `KHAOS_IsMenuOpen`, `KHAOS_RenderFrame`, `KHAOS_ProcessWndProc`). Categoría "Gameplay" (nombre provisional). Seis pestañas (General, Lock/Puntería, Arco, RaySense, Punto, Diagnóstico) en inglés, portugués y español (`Language` 0/1/2). Escribe en `SoftTargetLE.ini`, que el mod relee solo. Con el menú abierto el mod no lee ni escribe en el juego. El MCM de SkyUI no cambió.
+- **Correr (Shift + andar)** iniciado en estado normal, fuera de cualquier animación RaySense, ignora Beam y Edge hasta soltar. Si ya estabas en una animación (viga, borde, salto), continúa. Saltar también suelta.
+- **Edge**: el EdgeGuard se suelta tras `EdgeReleaseMs` (400) empujando contra la caída y sigue suelto mientras empujas (vuelve 0,5 s después).
+- **Beam**: menos zigzag en el riel (zona muerta con mínimo de 5 unidades e histéresis, inclinación máxima `BeamRailMaxDegrees`=10, suavizado `BeamRailSmoothMs`=350, rumbo limitado a 0,5 rad/s, línea de la viga filtrada al 20 %).
+- **Wall Lean**: solo se publica tras `WallLeanDelayMs` (2500 ms) quieto junto a la pared; las puertas no cuentan; con diálogo o control de la IA el tiempo se reinicia. Al andar se publica enseguida.
+- Incluye los interruptores de diagnóstico de la 0.31.5 (`DiagThreadsOff`, `DiagInputSink`).
 
 ## Cambios de la 0.31.4
 - Tres interruptores de diagnóstico en el `.ini` (sección 9), todos a `1` = comportamiento normal, para localizar conflictos con otros mods: `HookConditionTable` (desvío en la tabla de condiciones), `DotPrewarm` (precarga del punto `.swf`) y `ExternalLink` (comunicación con Coeus y LockOn.dll). Requieren reiniciar el juego.

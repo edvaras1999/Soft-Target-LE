@@ -28,6 +28,7 @@
 #include "skse/ScaleformCallbacks.h"
 #include "Log.h"
 #include "Engine.h"
+#include "KhaosHost.h"
 
 #include <shlobj.h>
 #include <math.h>
@@ -38,7 +39,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.31.5 (diagnostico: DiagThreadsOff e DiagInputSink para localizar o conflito com o Coeus)"
+#define PLUGIN_VERSION_STR	"0.32.0 (menu KHA-OS; correr ignora Beam/Edge; Edge solta mais cedo; trilho da viga mais suave; Wall Lean com atraso, sem portas nem dialogos)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -97,6 +98,10 @@ namespace
 		int		dotPrewarmOn;	// v0.31.4 (diagnostico): 1 = carregar o ponto (.swf) escondido ao carregar o save
 		int		extLink;		// v0.31.4 (diagnostico): 1 = falar com o Coeus e o LockOn.dll
 		int		diagThreadsOff;	// v0.31.5 (diagnostico): mascara de threads que NAO sao criadas (1 turn, 2 move, 4 hold, 8 dmk, 16 env, 32 jump, 64 timeBeginPeriod)
+		int		edgeReleaseMs;	// v0.32.0: ms a empurrar contra a queda ate o EdgeGuard largar (e fica largo enquanto continuas a empurrar)
+		int		railMaxDeg;		// v0.32.0: inclinacao maxima (graus) do rumo do trilho da viga para o centro
+		int		railSmoothMs;	// v0.32.0: suavizacao (ms) da inclinacao do trilho
+		int		wallLeanMs;		// v0.32.0: o Wall Lean so e publicado depois de estares parado junto a parede este tempo (ms)
 		int		diagSink;		// v0.31.5 (diagnostico): 1 = regista o receptor de input; 0 = nao regista
 		int		profileMode;	// 0 = normal (sem TDM, ou Coeus com EnableUnsheathed=0), 1 = TDM (movimento direcional)
 		int		lockOnSwitchKey;// tecla para trocar de alvo no lock-on (0 = a que a LockOn.dll indica)
@@ -367,6 +372,10 @@ namespace
 		{ "DotPrewarm",				'i', &g_cfg.dotPrewarmOn,		1.0f },
 		{ "ExternalLink",			'i', &g_cfg.extLink,			1.0f },
 		{ "DiagThreadsOff",			'i', &g_cfg.diagThreadsOff,	0.0f },
+		{ "EdgeReleaseMs",			'i', &g_cfg.edgeReleaseMs,	400.0f },
+		{ "BeamRailMaxDegrees",		'i', &g_cfg.railMaxDeg,		10.0f },
+		{ "BeamRailSmoothMs",		'i', &g_cfg.railSmoothMs,	350.0f },
+		{ "WallLeanDelayMs",		'i', &g_cfg.wallLeanMs,		2500.0f },
 		{ "DiagInputSink",			'i', &g_cfg.diagSink,			1.0f },
 		{ "BowReleaseTailMs",		'i', &g_cfg.bowReleaseTailMs,	400.0f },
 		{ "LosWaitMs",				'i', &g_cfg.losWaitMs,			40.0f },
@@ -651,6 +660,14 @@ namespace
 		if(g_cfg.envHoldMs < 0.0f) g_cfg.envHoldMs = 0.0f;
 		if(g_cfg.envHoldMs > 1000.0f) g_cfg.envHoldMs = 1000.0f;
 		if(g_cfg.obsMinDist < 0.0f) g_cfg.obsMinDist = 0.0f;
+		if(g_cfg.edgeReleaseMs < 100) g_cfg.edgeReleaseMs = 100;
+		if(g_cfg.edgeReleaseMs > 3000) g_cfg.edgeReleaseMs = 3000;
+		if(g_cfg.railMaxDeg < 3) g_cfg.railMaxDeg = 3;
+		if(g_cfg.railMaxDeg > 20) g_cfg.railMaxDeg = 20;
+		if(g_cfg.railSmoothMs < 100) g_cfg.railSmoothMs = 100;
+		if(g_cfg.railSmoothMs > 1500) g_cfg.railSmoothMs = 1500;
+		if(g_cfg.wallLeanMs < 0) g_cfg.wallLeanMs = 0;
+		if(g_cfg.wallLeanMs > 10000) g_cfg.wallLeanMs = 10000;
 		if(g_cfg.obsMinDist > 300.0f) g_cfg.obsMinDist = 300.0f;
 		if(g_cfg.jumpBonus < 0) g_cfg.jumpBonus = 0;
 		if(g_cfg.jumpBonus > 1) g_cfg.jumpBonus = 1;
@@ -1564,6 +1581,8 @@ namespace
 	volatile float	g_aheadYaw = 0.0f, g_alignYaw = 0.0f;	// v0.26.3: eixo da viga a frente / rumo a que o corpo se alinha no salto
 	volatile DWORD	g_aheadTick = 0, g_alignUntil = 0;
 	volatile float	g_endF[2] = { 1.0f, 1.0f };	// v0.26.2: fator de velocidade no fim da viga (sentido do eixo / contrario)
+	volatile LONG	g_runSupp = 0;				// v0.32.0: 1 = a correr (Shift + andar) iniciado fora de qualquer animacao RaySense: Beam e Edge ignorados ate largar
+	volatile LONG	g_inDialogue = 0;			// v0.32.0: menu de dialogo aberto
 	volatile LONG	g_leapOn = 0;				// v0.26.1: BeamWalkLeap (ligado pela tecla de salto ou pelo estado de ar)
 	volatile DWORD	g_leapTick = 0;
 	volatile LONG	g_envEdgeZone = 0;			// v0.26.1: zona de borda (publica BeamWalkOnBeam)
@@ -1963,6 +1982,7 @@ namespace
 
 	bool MenuBlocksInput()
 	{
+		if(KhaosHost::IsMenuOpen()) { g_menuName = "KHA-OS"; g_menuSoft = 0; return true; }		// v0.32.0: menu do KHA-OS aberto
 		__try
 		{
 			MenuManager * mm = MenuManager::GetSingleton();
@@ -2020,6 +2040,7 @@ namespace
 			s_t = n;
 			const LONG nv = MenuBlocksInput() ? 1 : 0;
 			if(nv != g_menuGate) { g_menuGate = nv; MenuEdge(nv != 0); }
+			g_inDialogue = (nv && g_menuName && strcmp(g_menuName, "dialogue") == 0) ? 1 : 0;
 		}
 		return g_menuGate != 0;
 	}
@@ -2804,7 +2825,7 @@ namespace
 			if(g_menuGate) { g_mvHaveLast = 0; continue; }		// v0.26.5: nada de escrever o vetor de movimento com um menu aberto
 			const bool railNow = g_railOn && (DWORD)(GetTickCount() - g_railTick) <= 120;
 			const bool remapNow = g_mvWant && (DWORD)(GetTickCount() - g_mvWantTick) <= 120;
-			const bool guardNow = g_cfg.edgeGuard && g_guardMask && !railNow && !g_envOnBeam && (DWORD)(GetTickCount() - g_guardTick) <= 400;		// v0.26.6: na viga mandam o trilho e a paragem no fim
+			const bool guardNow = g_cfg.edgeGuard && g_guardMask && !g_runSupp && !railNow && !g_envOnBeam && (DWORD)(GetTickCount() - g_guardTick) <= 400;		// v0.26.6: na viga mandam o trilho e a paragem no fim
 			if(!g_mvFound || (!remapNow && !railNow && !guardNow)) { g_mvHaveLast = 0; continue; }
 			__try
 			{
@@ -3593,13 +3614,25 @@ namespace
 			const float lat = g_railLat;
 			// v0.26.5: correcao por ROTACAO DO RUMO (como o equilibrio no Assassin's Creed): o movimento segue a tangente e inclina-se no maximo 14 graus
 			// para o centro, suavizado (EMA 250 ms). Sem somar movimento lateral: o corpo nao treme e a orientacao segue a viga.
+			// v0.32.0 (zigzag): o centro da viga vem medido de 10 em 10 unidades (erro de +-5): com a zona morta antiga (1 + 0,35*meia largura = ~3 numa viga fina)
+			// a correcao reagia ao proprio ruido. Agora: zona morta com piso de 5 unidades, histerese (depois de corrigir so para quando entra em 40% da zona),
+			// inclinacao maxima e suavizacao no .ini, e limite da taxa de rotacao do rumo.
 			float hw = g_beamHalf; if(hw < 6.0f) hw = 6.0f; if(hw > 60.0f) hw = 60.0f;
-			const float dz = 1.0f + 0.35f * hw;		// v0.26.6: proporcional a largura (vigas finas nao saltam de lado)
-			float th = fabsf(lat) <= dz ? 0.0f : (lat - (lat > 0.0f ? dz : -dz)) / (hw + 8.0f);
+			const float dz = 5.0f + 0.35f * hw;
+			static bool s_corr = false;
+			if(fabsf(lat) > dz) s_corr = true; else if(fabsf(lat) < 0.4f * dz) s_corr = false;
+			float th = s_corr ? (lat - (lat > 0.0f ? 0.4f * dz : -0.4f * dz)) / (hw + 8.0f) : 0.0f;
 			if(th > 1.0f) th = 1.0f; if(th < -1.0f) th = -1.0f;
-			th *= 0.2443f;		// 14 graus
+			th *= (float)g_cfg.railMaxDeg * 0.0174533f;
 			static float s_th = 0.0f; static DWORD s_tht = 0;
-			{ const DWORD dtm = s_tht ? (DWORD)(tn - s_tht) : 100; s_tht = tn; const float al = dtm > 300 ? 1.0f : 1.0f - expf(-(float)dtm / 250.0f); s_th += (th - s_th) * al; }
+			{
+				const DWORD dtm = s_tht ? (DWORD)(tn - s_tht) : 100; s_tht = tn;
+				const float al = dtm > 300 ? 1.0f : 1.0f - expf(-(float)dtm / (float)g_cfg.railSmoothMs);
+				float dth = (th - s_th) * al;
+				const float mx = 0.5f * (float)(dtm > 100 ? 100 : dtm) * 0.001f;		// no maximo 0,5 rad/s
+				if(dth > mx) dth = mx; if(dth < -mx) dth = -mx;
+				s_th += dth;
+			}
 			const float aMag = fabsf(along), sgn = along >= 0.0f ? 1.0f : -1.0f;
 			float nx = aMag * (sgn * sa * cosf(s_th) + ca * sinf(s_th)), ny = aMag * (sgn * ca * cosf(s_th) - sa * sinf(s_th));
 			const float corr = sinf(s_th);
@@ -3632,8 +3665,7 @@ namespace
 		__try
 		{
 			const DWORD now = GetTickCount();
-			if((LONG)(g_guardRel - now) > 0) { s_relUntil = g_guardRel; s_push = 0; }
-			if((LONG)(s_relUntil - now) > 0) return;
+			if((LONG)(g_guardRel - now) > 0) { if((LONG)(g_guardRel - s_relUntil) > 0) s_relUntil = g_guardRel; s_push = 0; }
 			int n = 0;
 			UInt32 * b0 = MvBase(g_mvLR[0], &n);
 			if(!b0 || g_mvLW[0] + 1 >= n) return;
@@ -3642,6 +3674,18 @@ namespace
 			const float len = sqrtf(ix * ix + iy * iy);
 			if(!(len == len) || len < 0.2f) { s_push = 0; return; }
 			if(len > 1.6f) return;
+			if((LONG)(s_relUntil - now) > 0)
+			{
+				// v0.32.0: solto. Continua solto enquanto empurras para a queda (so volta 0,5 s depois de deixares de empurrar): cair andando nao obriga a saltar.
+				const unsigned m0 = (unsigned)g_guardMask;
+				for(int k = 0; k < 8; ++k)
+				{
+					if(!(m0 & (1u << k)) || g_guardDist[k] >= 50.0f) continue;
+					const float a0 = WrapPi(g_guardBase + (float)k * 0.7853982f - ref);
+					if(ix * sinf(a0) + iy * cosf(a0) > 0.05f) { if((LONG)(now + 500 - s_relUntil) > 0) s_relUntil = now + 500; break; }
+				}
+				return;
+			}
 			const DWORD dtm = s_tt ? (DWORD)(now - s_tt) : 1000; s_tt = now;
 			const float al = dtm > 300 ? 1.0f : 1.0f - expf(-(float)dtm / 120.0f);
 			float nx = ix, ny = iy; bool ch = false; float minf = 1.0f;
@@ -3661,7 +3705,7 @@ namespace
 			if(minf < 0.15f)
 			{
 				if(!s_push) s_push = now;
-				else if((DWORD)(now - s_push) >= 1500) { s_relUntil = now + 2000; s_push = 0; _MESSAGE("edge guard: released for 2 s (you kept pushing)"); return; }
+				else if((DWORD)(now - s_push) >= (DWORD)g_cfg.edgeReleaseMs) { s_relUntil = now + 600; s_push = 0; _MESSAGE("edge guard: released (you kept pushing for %d ms; stays released while you push)", g_cfg.edgeReleaseMs); return; }
 			}
 			else s_push = 0;
 			if(s_logs < 40 && (DWORD)(now - s_lt) >= 1000) { s_lt = now; ++s_logs; _MESSAGE("edge guard: movement towards the drop reduced to %.0f%% (mask %02X)", minf * 100.0f, m); }
@@ -3700,8 +3744,25 @@ namespace
 	}
 
 	// chao sob o jogador, inclinacao e (se ha animacoes de viga) deteccao da viga
+	// v0.32.0: correr (Shift + andar). Se a corrida COMECA fora de qualquer animacao RaySense (viga, borda, salto da viga, trilho), Beam e Edge sao ignorados ate
+	// largar; se ja estavas numa dessas animacoes, ela continua (a animacao de correr da propria viga nao e cancelada). Saltar tambem solta (o salto para uma viga/borda e intencional).
+	static void RunLatchUpdate()
+	{
+		static bool s_prev = false;
+		const bool run = g_shiftHeld && g_moveHeld;
+		if(run && !s_prev)
+		{
+			const bool inRay = g_envOnBeam || g_envEdgeZone || g_leapOn || g_railOn;
+			g_runSupp = inRay ? 0 : 1;
+			static int s_l = 0; if(s_l < 40) { ++s_l; _MESSAGE("run: started %s - Beam/Edge %s while running", inRay ? "inside a RaySense animation" : "in the normal state", inRay ? "keep working" : "are ignored"); }
+		}
+		else if(!run) g_runSupp = 0;
+		s_prev = run;
+	}
+
 	static void EnvGroupGround(PlayerCharacter * player, const EnvPos & e)
 	{
+		RunLatchUpdate();
 		float h0 = 0.0f, nz0 = 1.0f;
 		g_es.ok0 = EnvGroundH(player, e.pos.x, e.pos.y, e.pos.z, &h0, &nz0);
 		if(!g_es.ok0) { h0 = 0.0f; nz0 = 1.0f; }
@@ -3794,6 +3855,7 @@ namespace
 				}
 			}
 			else c_t = 0;
+			if(g_runSupp) { ez = false; gm = 0; if(g_envEdgeZone) { g_envEdgeZone = 0; _MESSAGE("env: edge zone OFF (running)"); } }
 			if(ez) { if(!s_ezSince) s_ezSince = tz; s_ezLost = 0; }
 			else { s_ezSince = 0; if(!s_ezLost) s_ezLost = tz; }
 			if(ez && (DWORD)(tz - s_ezSince) >= 150 && !g_envEdgeZone) { g_envEdgeZone = 1; _MESSAGE("env: edge zone ON (drop within 35 units)"); }
@@ -3825,7 +3887,8 @@ namespace
 				if(BeamCenterAt(player, f, 0.0f, h0, &sc, &sw) && sw <= 66.0f && sw < bestHalf) { bestHalf = sw; bestYaw = ya; strip = true; dropL = dl; dropR = dr; }
 			}
 		}
-		const bool cand = strip;
+		const bool cand = strip && !g_runSupp;
+		if(g_runSupp && g_envOnBeam) { g_envOnBeam = 0; _MESSAGE("env: BeamWalkOnBeam OFF (running)"); }
 		if(cand && !(g_beamOk && (DWORD)(tn - g_beamTick) < 1000)) { g_beamHead = bestYaw; g_beamTick = tn; g_beamOk = 1; g_beamLat = 0.0f; g_beamHalf = bestHalf; }
 		if(cand) { if(!s_beamSince) s_beamSince = tn; s_beamLost = 0; }
 		else { s_beamSince = 0; if(!s_beamLost) s_beamLost = tn; }
@@ -3944,7 +4007,8 @@ namespace
 			if(drop > cliff) cliff = drop;
 		}
 		if(cliff > 1500.0f) cliff = 1500.0f;
-		if(g_envOnBeam) cliff = 0.0f;		// v0.26.0: em cima de uma viga nao ha "borda" (Edge) - evita as animacoes pisarem-se
+		if(g_envOnBeam || g_runSupp) cliff = 0.0f;		// v0.32.0: a correr (iniciado em estado normal) nao ha Edge
+		// v0.26.0: em cima de uma viga nao ha "borda" (Edge) - evita as animacoes pisarem-se
 		EnvSet(34, cliff); g_dbgCliff = cliff;
 	}
 
@@ -3982,8 +4046,26 @@ namespace
 				else if(s_pv[i] < 999.0f && (DWORD)(tw - s_tk[i]) <= 300) { g_es.wall[i] = s_pv[i]; g_es.wtype[i] = s_pt[i]; }
 			}
 		}
-		EnvSet(6, g_es.wall[0]); EnvSet(kEnvWallFL, g_es.wall[1]); EnvSet(kEnvWallFR, g_es.wall[2]); EnvSet(7, g_es.wall[3]); EnvSet(8, g_es.wall[4]);
-		EnvSet(kEnvTypeL, g_es.wtype[3]); EnvSet(kEnvTypeR, g_es.wtype[4]);
+		// v0.32.0: Wall Lean. (1) portas nao contam como parede para o lean; (2) so se publica depois de estares PARADO junto a uma parede WallLeanDelayMs
+		// (2,5 s por omissao) - ao andar publica logo; (3) com dialogo (menu ou controlo da IA) o tempo reinicia. A deteccao interna (EdgeGuard, salto) nao muda.
+		float pw[5]; float pt[5];
+		bool anyWall = false;
+		for(int i = 0; i < 5; ++i)
+		{
+			pw[i] = g_es.wall[i]; pt[i] = g_es.wtype[i];
+			if(g_es.wtype[i] == (float)kFormType_Door) { pw[i] = 999.0f; pt[i] = 0.0f; }
+			if(pw[i] <= 100.0f) anyWall = true;
+		}
+		{
+			static DWORD s_still = 0;
+			const DWORD tl = GetTickCount();
+			if(e.moving || !anyWall || g_inDialogue || g_menuGate || PlayerAIDriven()) s_still = 0;
+			else if(!s_still) s_still = tl;
+			const bool hold = g_cfg.wallLeanMs > 0 && !e.moving && anyWall && (!s_still || (DWORD)(tl - s_still) < (DWORD)g_cfg.wallLeanMs);
+			if(hold || g_inDialogue || PlayerAIDriven()) { for(int i = 0; i < 5; ++i) { pw[i] = 999.0f; pt[i] = 0.0f; } }
+		}
+		EnvSet(6, pw[0]); EnvSet(kEnvWallFL, pw[1]); EnvSet(kEnvWallFR, pw[2]); EnvSet(7, pw[3]); EnvSet(8, pw[4]);
+		EnvSet(kEnvTypeL, pt[3]); EnvSet(kEnvTypeR, pt[4]);
 		g_wallsValid = 1;
 		// v0.26.0: junto a uma parede o tipo do obstaculo a frente vem da propria parede (a Wall Leaning exige estatico/porta/arvore)
 		if(g_es.wall[0] <= 60.0f && g_es.wtype[0] != 0.0f && g_envHeldType == 0.0f) EnvSet(0, g_es.wtype[0]);
@@ -5718,7 +5800,7 @@ namespace
 						s_preAir = false; g_prePending = 0;
 						const float lt = (g_preCx - rp.x) * cosf(g_preHead) + (g_preCy - rp.y) * (-sinf(g_preHead));
 						const float al = (g_preCx - rp.x) * sinf(g_preHead) + (g_preCy - rp.y) * cosf(g_preHead);
-						if(g_cfg.beamRail && !IsMountedCam() && fabsf(lt) <= g_preHalf + 30.0f && fabsf(al) <= 140.0f)
+						if(g_cfg.beamRail && !g_runSupp && !IsMountedCam() && fabsf(lt) <= g_preHalf + 30.0f && fabsf(al) <= 140.0f)
 						{
 							s_rl = true; s_cx = g_preCx; s_cy = g_preCy; s_ch = g_preHead;
 							g_beamHead = g_preHead; g_beamLat = lt; g_beamHalf = g_preHalf; g_beamTick = now; g_beamOk = 1; g_envOnBeam = 1; s_lastFresh = g_beamTick;
@@ -5737,7 +5819,7 @@ namespace
 				else if(fabsf(ll) < 20.0f + g_beamHalf)
 				{
 					// v0.26.4: a linha acompanha a viga com filtro (centro 35%, rumo 25% e no maximo 0.15 rad por leitura) - sem "curvas"
-					s_cx += (ncx - s_cx) * 0.35f; s_cy += (ncy - s_cy) * 0.35f;
+					s_cx += (ncx - s_cx) * 0.2f; s_cy += (ncy - s_cy) * 0.2f;
 					float dh = WrapPi(hh - s_ch) * 0.25f; if(dh > 0.15f) dh = 0.15f; if(dh < -0.15f) dh = -0.15f;
 					s_ch = WrapPi(s_ch + dh);
 				}
@@ -6863,7 +6945,7 @@ namespace
 				g_moveHeld = (g_kFwd || g_kBack || g_kLeft || g_kRight) ? 1 : 0;
 				// v0.26.1: BeamWalkLeap liga logo ao premir o salto em cima da viga / na zona de borda (antes de o jogo mudar de estado)
 				if(held && *control == strings->jump) InterlockedExchange(&g_envKick, 1);
-				if(held && *control == strings->jump) g_guardRel = GetTickCount() + 1500;		// v0.26.4: saltar solta o EdgeGuard
+				if(held && *control == strings->jump) { g_guardRel = GetTickCount() + 1500; g_runSupp = 0; }		// v0.26.4: saltar solta o EdgeGuard
 				if(held && *control == strings->jump)
 				{
 					static int s_jk = 0;
@@ -6920,6 +7002,7 @@ namespace
 		{
 			case SKSEMessagingInterface::kMessage_DataLoaded:
 				ResolveIniPath();
+				KhaosHost::SetIniPath(g_iniPath);
 				LoadConfig();
 				ResolveExternal();
 				KtResolveMod();
@@ -6977,6 +7060,20 @@ namespace
 extern "C"
 {
 
+// ---- v0.32.0: API do KHA-OS v2 (o menu e desenhado por este DLL; ver KhaosHost.h)
+bool KHAOS_Query(KHAOS_PluginInfo * out)
+{
+	const bool ok = KhaosHost::Query(out);
+	static volatile LONG s_q = 0;
+	if(InterlockedCompareExchange(&s_q, 1, 0) == 0) _MESSAGE("KHA-OS: Query called (ok=%d)", (int)ok);
+	return ok;
+}
+void KHAOS_SetHosted(bool hosted) { KhaosHost::SetHosted(hosted); _MESSAGE("KHA-OS: SetHosted(%d)", (int)hosted); }
+void KHAOS_ToggleMenu() { KhaosHost::ToggleMenu(); _MESSAGE("KHA-OS: ToggleMenu -> open=%d", (int)KhaosHost::IsMenuOpen()); }
+bool KHAOS_IsMenuOpen() { return KhaosHost::IsMenuOpen(); }
+void KHAOS_RenderFrame(void * hwnd, void * device, int width, int height) { KhaosHost::RenderFrame(hwnd, device, width, height); }
+bool KHAOS_ProcessWndProc(void * hwnd, unsigned int msg, uintptr_t wParam, intptr_t lParam) { return KhaosHost::ProcessWndProc(hwnd, msg, wParam, lParam); }
+
 // API publica para outros plugins. Retorna 0 quando nao existe alvo valido.
 UInt32 SoftTarget_GetLockedFormID()
 {
@@ -7013,6 +7110,11 @@ bool SKSEPlugin_Query(const SKSEInterface * skse, PluginInfo * info)
 	return true;
 }
 
+// ---- v0.32.0: menu do KHA-OS (callbacks)
+static void KhaosOnConfigChanged() { g_lastIniCheck = 0; }		// o menu ja gravou o .ini: a proxima verificacao rele-o logo
+static void KhaosOnRecover() { RepairRequest(); }
+static void KhaosOnLog(const char * m) { _MESSAGE("%s", m); }
+
 bool SKSEPlugin_Load(const SKSEInterface * skse)
 {
 	g_messaging = (SKSEMessagingInterface *)skse->QueryInterface(kInterface_Messaging);
@@ -7023,6 +7125,7 @@ bool SKSEPlugin_Load(const SKSEInterface * skse)
 	}
 
 	g_mainTid = GetCurrentThreadId();
+	KhaosHost::SetCallbacks(&KhaosOnConfigChanged, &KhaosOnRecover, NULL, NULL, &KhaosOnLog);
 	g_taskIface = (SKSETaskInterface *)skse->QueryInterface(kInterface_Task);
 	_MESSAGE("task interface: %s", g_taskIface ? "available (the on-screen dot can be drawn)" : "NOT available (no on-screen dot)");
 

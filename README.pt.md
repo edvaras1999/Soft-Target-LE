@@ -1,6 +1,6 @@
 # SoftTarget LE (português)
 
-Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.31.4** (fase 1). Versão em espanhol: [README.md](README.md).
+Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.32.0** (fase 1). Versão em espanhol: [README.md](README.md).
 
 ## Resumo
 Lock-On próprio (F / M3 / R3), SoftTarget (perfil FreeCam/Coeus), previsão de disparo, perfis Normal e FreeCam, sensores do ambiente estilo RaySense (para animações OAR), ajuda em vigas e bordas, DMK/Keytrace, interruptor geral e Reparar, pausa nos menus, escolha do dispositivo de entrada. Detalhes e instalação: ver o README em espanhol.
@@ -10,6 +10,14 @@ Substituir `SoftTargetLE.ini` por inteiro e apagar `Textures\Effects\Gradients\S
 
 ## Compilar
 Aba **Actions** > "Build SoftTarget LE" > Run workflow. Descarregar o artefacto **SoftTargetLE-instalacao** e instalar com o MO2.
+
+## v0.32.0
+- **Menu KHA-OS**: o DLL exporta a API v2 do KHA-OS (`KHAOS_Query`, `KHAOS_SetHosted`, `KHAOS_ToggleMenu`, `KHAOS_IsMenuOpen`, `KHAOS_RenderFrame`, `KHAOS_ProcessWndProc`). Categoria "Gameplay" (nome provisório). Seis abas (Geral, Lock/Mira, Arco, RaySense, Ponto, Diagnóstico) em inglês, português e espanhol (`Language` 0/1/2). Grava no `SoftTargetLE.ini`, que o mod relê sozinho. Com o menu aberto o mod não lê nem escreve no jogo. O MCM do SkyUI não mudou.
+- **Correr (Shift + andar)** iniciado em estado normal, fora de qualquer animação RaySense, ignora Beam e Edge até largar. Se já estavas numa animação (viga, borda, salto), ela continua. Saltar também solta.
+- **Edge**: o EdgeGuard larga ao fim de `EdgeReleaseMs` (400) a empurrar contra a queda e fica largo enquanto continuas a empurrar (volta 0,5 s depois). Cair andando já não obriga a saltar.
+- **Beam**: menos zigzag no trilho (zona morta com piso de 5 unidades e histerese, inclinação máxima `BeamRailMaxDegrees`=10, suavização `BeamRailSmoothMs`=350, rumo limitado a 0,5 rad/s, linha da viga filtrada a 20%).
+- **Wall Lean**: só é publicado depois de `WallLeanDelayMs` (2500 ms) parado junto à parede; portas não contam; com diálogo ou controlo da IA o tempo reinicia. Ao andar publica logo.
+- Inclui os interruptores de diagnóstico da 0.31.5 (`DiagThreadsOff`, `DiagInputSink`).
 
 ## v0.31.4
 - Três interruptores de diagnóstico no `.ini` (secção 9), todos a `1` = comportamento normal, para descobrir conflitos com outros mods: `HookConditionTable` (desvio na tabela de condições), `DotPrewarm` (pré-carga do ponto `.swf`) e `ExternalLink` (conversa com o Coeus e o LockOn.dll). Exigem reiniciar o jogo.
