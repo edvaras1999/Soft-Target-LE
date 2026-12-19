@@ -1945,6 +1945,9 @@ namespace
 		else				 _MESSAGE("lock: %s formID %08X", what, a->formID);
 	}
 
+	volatile LONG	g_dotSoftExit = 0;			// v0.32.2: 1 = tirou-se o lock a mao (tecla): o ponto sai com a animacao; em qualquer outro caso (alvo morto, perdido) some logo
+	volatile LONG	g_dotTargetGone = 0;		// v0.32.2: alvo do lock a morrer/morto/reciclado: o ponto nao se mostra
+
 	void LockOff(const char * why)
 	{
 		if(!g_lockOwn) return;
@@ -4954,8 +4957,6 @@ namespace
 	volatile LONG	g_dotPrewarm = 0;		// v0.31.2: 1 = criar o clip (escondido) mesmo sem lock, para o .swf nao ser carregado so no 1o lock (parava a thread ~420 ms)
 	volatile float	g_dotWX = 0.0f, g_dotWY = 0.0f, g_dotWZ = 0.0f;
 	volatile LONG	g_dotPending = 0;
-	volatile LONG	g_dotSoftExit = 0;			// v0.32.2: 1 = tirou-se o lock a mao (tecla): o ponto sai com a animacao; em qualquer outro caso (alvo morto, perdido) some logo
-	volatile LONG	g_dotTargetGone = 0;		// v0.32.2: alvo do lock a morrer/morto/reciclado: o ponto nao se mostra
 	volatile DWORD	g_dotQueuedAt = 0;
 	volatile LONG	g_dotShown = 0;
 	volatile LONG	g_dotDisabled = 0;
