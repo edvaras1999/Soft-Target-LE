@@ -1,6 +1,6 @@
 # SoftTarget LE (português)
 
-Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.32.2** (fase 1). Versão em espanhol: [README.md](README.md).
+Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.33.0** (fase 1). Versão em espanhol: [README.md](README.md).
 
 ## Resumo
 Lock-On próprio (F / M3 / R3), SoftTarget (perfil FreeCam/Coeus), previsão de disparo, perfis Normal e FreeCam, sensores do ambiente estilo RaySense (para animações OAR), ajuda em vigas e bordas, DMK/Keytrace, interruptor geral e Reparar, pausa nos menus, escolha do dispositivo de entrada. Detalhes e instalação: ver o README em espanhol.
@@ -10,6 +10,16 @@ Substituir `SoftTargetLE.ini` por inteiro e apagar `Textures\Effects\Gradients\S
 
 ## Compilar
 Aba **Actions** > "Build SoftTarget LE" > Run workflow. Descarregar o artefacto **SoftTargetLE-instalacao** e instalar com o MO2.
+
+## v0.33.0
+
+- **Prioridade de alvo no F** (`LockPriority`, menu KHA-OS > Lock / Mira): 0 = o mais perto da mira (como antes), 1 = o mais perto de ti, 2 = quem te atacou há pouco, 3 = **automático por combate**.
+- **Modo automático por combate:** o lock passa sozinho para quem acertas ou quem te acerta (evento de golpe do jogo, sem Papyrus). Pausa mínima entre trocas (`LockAutoSwitchGapMs`, 1500 ms), respeita uma troca manual recente, ignora aliados, mortos e seguidores. `LockAutoStart=1` faz também travar sozinho ao entrar em combate; depois de largares o lock com a tecla não volta a travar durante `LockAutoReleaseMs` (3000 ms).
+- **Último alvo:** se a mira não tem ninguém, F volta ao último alvo perdido há menos de `LockLastTargetMs` (3000 ms), se estiver vivo, visível e ao alcance.
+- **Paragem suave da câmara** (`LockSoftReleaseMs`, 250 ms, só perfil Normal): quando o alvo morre, fica atrás de uma parede ou longe demais, a câmara abranda em vez de parar de repente. O FreeCam não é tocado.
+- **Aviso de alcance:** o ponto (aspetos 0 e 1) pisca quando te aproximas do limite de distância ou perdes a visão (`LockRangeWarn`, `LockRangeWarnPercent`).
+- Logs novos do Edge (guarda ativa de novo) e do Wall Lean (espera, publicado, bloqueado, portas).
+- Nota de compilação: o `GameEvents.cpp` do SKSE entra no projeto (evento de golpe).
 
 ## v0.32.2
 - **Trilho da viga**: a zona sem correção da 0.32.0/0.32.1 era maior que as vigas finas e o jogador só era puxado quando já estava a sair. Agora é proporcional à largura (25% da meia-largura, mínimo 1,5), com histerese e taxa de rotação limitada a 0,8 rad/s. Valores por defeito repostos: `BeamRailMaxDegrees=14`, `BeamRailSmoothMs=250`. O log traz uma linha por segundo no trilho (`beam rail: offset ..., half-width ..., dead zone ..., tilt ..., speed factor ...`).

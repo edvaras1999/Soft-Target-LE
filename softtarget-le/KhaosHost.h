@@ -321,6 +321,15 @@ namespace KhaosHost
 		return l == 1 ? cPt : (l == 2 ? cEs : cEn);
 	}
 
+	inline const char * const * ChoicesLockPriority()
+	{
+		static const char * cEn[] = { "Crosshair", "Nearest to me", "Who attacks me", "Auto by combat" };
+		static const char * cPt[] = { "Mira", "Mais perto de mim", "Quem me ataca", "Auto por combate" };
+		static const char * cEs[] = { "Punteria", "Mas cerca de mi", "Quien me ataca", "Auto por combate" };
+		const int l = Lang();
+		return l == 1 ? cPt : (l == 2 ? cEs : cEn);
+	}
+
 	inline int TabCount() { return 6; }
 	inline const char * TabName(int tab)
 	{
@@ -363,6 +372,14 @@ namespace KhaosHost
 		list.push_back({ 1, kInt, Tr("Time behind wall", "Tempo atras da parede", "Tiempo tras la pared"), "SoftTarget", "LockWallMs", 0, 10000, 100, 2000, "%d ms", nullptr, 0, kActNone });
 		list.push_back({ 1, kInt, Tr("Time out of sight", "Tempo fora da vista", "Tiempo fuera de vista"), "SoftTarget", "LockLoseSightMs", 0, 10000, 100, 3000, "%d ms", nullptr, 0, kActNone });
 		list.push_back({ 1, kToggle, Tr("Next target when it dies", "Proximo alvo ao morrer", "Siguiente objetivo al morir"), "SoftTarget", "LockAutoNext", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 1, kChoice, Tr("Target priority (F)", "Prioridade de alvo (F)", "Prioridad de objetivo (F)"), "SoftTarget", "LockPriority", 0, 3, 1, 0, nullptr, ChoicesLockPriority(), 4, kActNone });
+		list.push_back({ 1, kToggle, Tr("Auto mode: lock by itself in combat", "Modo auto: travar sozinho em combate", "Modo auto: fijar solo en combate"), "SoftTarget", "LockAutoStart", 0, 1, 1, 0, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 1, kInt, Tr("Auto mode: min time between switches", "Modo auto: tempo minimo entre trocas", "Modo auto: tiempo minimo entre cambios"), "SoftTarget", "LockAutoSwitchGapMs", 300, 10000, 100, 1500, "%d ms", nullptr, 0, kActNone });
+		list.push_back({ 1, kInt, Tr("Auto mode: wait after manual release", "Modo auto: espera depois de largar a mao", "Modo auto: espera tras soltar a mano"), "SoftTarget", "LockAutoReleaseMs", 0, 30000, 500, 3000, "%d ms", nullptr, 0, kActNone });
+		list.push_back({ 1, kInt, Tr("F returns to last target within", "F volta ao ultimo alvo ate", "F vuelve al ultimo objetivo hasta"), "SoftTarget", "LockLastTargetMs", 0, 30000, 500, 3000, "%d ms", nullptr, 0, kActNone });
+		list.push_back({ 1, kInt, Tr("Soft camera stop when target dies", "Camera suave ao alvo morrer", "Camara suave al morir el objetivo"), "SoftTarget", "LockSoftReleaseMs", 0, 1000, 50, 250, "%d ms", nullptr, 0, kActNone });
+		list.push_back({ 1, kToggle, Tr("Dot blinks near losing the target", "Ponto pisca perto de perder o alvo", "Punto parpadea al perder el objetivo"), "SoftTarget", "LockRangeWarn", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 1, kInt, Tr("Warning at (% of range limit)", "Aviso a (% do limite)", "Aviso a (% del limite)"), "SoftTarget", "LockRangeWarnPercent", 50, 99, 1, 85, "%d", nullptr, 0, kActNone });
 		list.push_back({ 1, kToggle, Tr("Mouse flick switches target", "Puxao do rato troca alvo", "Tiron del raton cambia objetivo"), "SoftTarget", "LockFlick", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 1, kToggle, Tr("Lock Sniper (long range)", "Lock Sniper (longa distancia)", "Lock Sniper (larga distancia)"), "SoftTarget", "LockSniper", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 1, kToggle, Tr("Shot prediction", "Previsao do disparo", "Prediccion del disparo"), "SoftTarget", "PredictEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });

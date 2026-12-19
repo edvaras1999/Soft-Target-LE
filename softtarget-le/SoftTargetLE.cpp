@@ -22,6 +22,7 @@
 #include "skse/Hooks_UI.h"
 #include "skse/GameThreads.h"
 #include "skse/GameData.h"
+#include "skse/GameEvents.h"
 #include "skse/GameExtraData.h"
 #include "skse/SafeWrite.h"
 #include "skse/ScaleformMovie.h"
@@ -39,7 +40,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.32.2 (trilho da viga: zona sem correcao proporcional a largura; ponto some logo; menu KHA-OS; correr ignora Beam/Edge; Edge solta mais cedo; trilho da viga mais suave; Wall Lean com atraso, sem portas nem dialogos)"
+#define PLUGIN_VERSION_STR	"0.33.0 (prioridade de alvo no F; lock automatico por combate; ultimo alvo; recentrar suave ao morrer; aviso de alcance no ponto; logs de Edge e Wall Lean)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -229,6 +230,14 @@ namespace
 		int		lockFlickForce;	// puxao minimo no FreeCam (contagens de rato em 150 ms)
 		int		lockFlickForceNormal;	// v0.29.0: puxao minimo no perfil Normal
 		int		lockFlickMs;	// pausa entre trocas
+		int		lockPriority;		// v0.33.0: F com lock desligado: 0 = mira, 1 = mais perto de mim, 2 = quem me ataca, 3 = automatico por combate (segue quem eu acerto / me acerta)
+		int		lockAutoStart;		// v0.33.0: modo 3: 1 = trava sozinho ao entrar em combate (sem carregar em F)
+		int		lockAutoGapMs;		// v0.33.0: modo 3: tempo minimo entre trocas automaticas
+		int		lockAutoReleaseMs;	// v0.33.0: depois de largares o lock a mao, o automatico nao volta a travar durante este tempo
+		int		lockLastMs;			// v0.33.0: janela para F voltar ao ultimo alvo (0 = desligado)
+		int		lockSoftReleaseMs;	// v0.33.0: transicao suave da camera quando o alvo morre / se perde (0 = desligado; so perfil Normal)
+		int		lockRangeWarn;		// v0.33.0: o ponto pisca perto de perder o alvo (skins 0 e 1)
+		int		lockRangeWarnPct;	// v0.33.0: % do limite de distancia a partir da qual avisa
 		int		lockSniper;		// v0.28.1: 1 = F sem alvo no alcance prende o que esta sobre a mira, a qualquer distancia
 		float	lockSniperDeg;
 		float	lockSniperMax;
@@ -412,6 +421,14 @@ namespace
 		{ "LockFlickForce",		'i', &g_cfg.lockFlickForce,		130.0f },
 		{ "LockFlickForceNormal",	'i', &g_cfg.lockFlickForceNormal,	90.0f },
 		{ "LockFlickPauseMs",		'i', &g_cfg.lockFlickMs,			500.0f },
+		{ "LockPriority",			'i', &g_cfg.lockPriority,			0.0f },
+		{ "LockAutoStart",			'i', &g_cfg.lockAutoStart,			0.0f },
+		{ "LockAutoSwitchGapMs",	'i', &g_cfg.lockAutoGapMs,			1500.0f },
+		{ "LockAutoReleaseMs",		'i', &g_cfg.lockAutoReleaseMs,		3000.0f },
+		{ "LockLastTargetMs",		'i', &g_cfg.lockLastMs,				3000.0f },
+		{ "LockSoftReleaseMs",		'i', &g_cfg.lockSoftReleaseMs,		250.0f },
+		{ "LockRangeWarn",			'i', &g_cfg.lockRangeWarn,			1.0f },
+		{ "LockRangeWarnPercent",	'i', &g_cfg.lockRangeWarnPct,		85.0f },
 		{ "LockSniper",				'i', &g_cfg.lockSniper,			1.0f },
 		{ "LockSniperDegrees",		'f', &g_cfg.lockSniperDeg,		6.0f },
 		{ "LockSniperMaxDistance",	'f', &g_cfg.lockSniperMax,		8000.0f },
@@ -646,6 +663,19 @@ namespace
 		if(g_cfg.lockFlickForceNormal > 1500) g_cfg.lockFlickForceNormal = 1500;
 		if(g_cfg.lockFlickMs < 100) g_cfg.lockFlickMs = 100;
 		if(g_cfg.lockFlickMs > 3000) g_cfg.lockFlickMs = 3000;
+		if(g_cfg.lockPriority < 0 || g_cfg.lockPriority > 3) g_cfg.lockPriority = 0;
+		if(g_cfg.lockAutoStart < 0 || g_cfg.lockAutoStart > 1) g_cfg.lockAutoStart = 0;
+		if(g_cfg.lockAutoGapMs < 300) g_cfg.lockAutoGapMs = 300;
+		if(g_cfg.lockAutoGapMs > 10000) g_cfg.lockAutoGapMs = 10000;
+		if(g_cfg.lockAutoReleaseMs < 0) g_cfg.lockAutoReleaseMs = 0;
+		if(g_cfg.lockAutoReleaseMs > 30000) g_cfg.lockAutoReleaseMs = 30000;
+		if(g_cfg.lockLastMs < 0) g_cfg.lockLastMs = 0;
+		if(g_cfg.lockLastMs > 30000) g_cfg.lockLastMs = 30000;
+		if(g_cfg.lockSoftReleaseMs < 0) g_cfg.lockSoftReleaseMs = 0;
+		if(g_cfg.lockSoftReleaseMs > 1000) g_cfg.lockSoftReleaseMs = 1000;
+		if(g_cfg.lockRangeWarn < 0 || g_cfg.lockRangeWarn > 1) g_cfg.lockRangeWarn = 1;
+		if(g_cfg.lockRangeWarnPct < 50) g_cfg.lockRangeWarnPct = 50;
+		if(g_cfg.lockRangeWarnPct > 99) g_cfg.lockRangeWarnPct = 99;
 		if(g_cfg.menuAdvanced < 0 || g_cfg.menuAdvanced > 1) g_cfg.menuAdvanced = 0;
 		if(g_cfg.menuFreeze < 0 || g_cfg.menuFreeze > 1) g_cfg.menuFreeze = 1;
 		if(g_cfg.inputDevice < 0 || g_cfg.inputDevice > 2) g_cfg.inputDevice = 0;
@@ -1925,6 +1955,17 @@ namespace
 
 	LONG			g_lockSniper = 0;			// v0.28.1: 1 = lock preso pelo Sniper (limite de distancia proprio)
 	DWORD			g_lockManualUntil = 0;		// v0.28.1: depois de uma troca manual o "mais proximo" espera
+	// v0.33.0: lock automatico por combate / ultimo alvo / aviso de alcance / recentrar suave
+	volatile LONG	g_hitSeq = 0, g_hitId = 0, g_hitKind = 0;		// ultimo golpe que envolveu o jogador (kind 1 = eu acertei, 2 = acertaram-me)
+	volatile DWORD	g_hitTick = 0;
+	volatile LONG	g_atkId = 0;									// ultimo que me acertou
+	volatile DWORD	g_atkTick = 0;
+	DWORD			g_autoBlockUntil = 0;							// depois de largar a mao o automatico espera
+	DWORD			g_autoSwitchTick = 0;
+	UInt32			g_prevLockId = 0;								// ultimo alvo do lock (para F voltar a ele)
+	DWORD			g_prevLockTick = 0;
+	volatile DWORD	g_camTailUntil = 0, g_camTailMs = 0;			// recentrar suave: a camera ainda segue o ultimo ponto de mira com ganho a descer
+	volatile LONG	g_dotWarnDist = 0, g_dotWarnLos = 0;			// ponto: perto de perder o alvo (distancia / sem visao)
 	void LockSetTarget(Actor * a, const char * what, float angleDeg)
 	{
 		g_lockSniper = 0;
@@ -1951,6 +1992,15 @@ namespace
 	void LockOff(const char * why)
 	{
 		if(!g_lockOwn) return;
+		{
+			const DWORD t = GetTickCount();
+			if(g_lockId) { g_prevLockId = (UInt32)g_lockId; g_prevLockTick = t; }
+			if(why && strcmp(why, "key pressed") == 0) g_autoBlockUntil = t + (DWORD)g_cfg.lockAutoReleaseMs;
+			if(g_cfg.lockSoftReleaseMs > 0 && why && !InCoeusProfile() && (strcmp(why, "target died") == 0 || strcmp(why, "target behind a wall") == 0 || strcmp(why, "target too far") == 0))
+			{ g_camTailMs = (DWORD)g_cfg.lockSoftReleaseMs; g_camTailUntil = t + g_camTailMs; }
+			else g_camTailUntil = 0;
+		}
+		g_dotWarnDist = 0; g_dotWarnLos = 0;
 		g_lockOwn = 0;
 		g_lockActor = NULL;
 		g_lockId = 0;
@@ -2362,6 +2412,58 @@ namespace
 		_MESSAGE("input: device detected automatically - %s", dev == 2 ? "gamepad" : "keyboard and mouse");
 	}
 
+	// v0.33.0: F com o lock desligado. Prioridade de alvo (menu) e voltar ao ultimo alvo.
+	Actor * ActorFromId(UInt32 id)
+	{
+		if(!id) return NULL;
+		TESForm * fm = LookupFormByID(id);
+		return fm ? DYNAMIC_CAST(fm, TESForm, Actor) : NULL;
+	}
+
+	bool InLockRange(PlayerCharacter * player, Actor * a)
+	{
+		const NiPoint3 p = Engine::Position(a), m = Engine::Position(player);
+		const float ex = p.x - m.x, ey = p.y - m.y, ez = p.z - m.z;
+		return sqrtf(ex * ex + ey * ey + ez * ez) <= g_cfg.lockRange;
+	}
+
+	Actor * PriorityPickInner(PlayerCharacter * player, float * outAngle, const char ** how)
+	{
+		const DWORD now = GetTickCount();
+		if(g_cfg.lockPriority == 2 && g_atkId && (DWORD)(now - g_atkTick) < 6000)
+		{
+			Actor * a = ActorFromId((UInt32)g_atkId);
+			if(a && a != (Actor *)player && LockEligible(a, player, NULL, 0) && InLockRange(player, a) && LosState(a, true, true) != 0)
+			{ *how = "ON, the one who attacks me"; return a; }
+		}
+		if(g_cfg.lockPriority == 1 || g_cfg.lockPriority == 2)
+		{
+			Actor * n = PickTarget(player, 1, 0, outAngle);
+			if(n) { *how = "ON, nearest to me"; return n; }
+		}
+		return NULL;
+	}
+	Actor * SafePriorityPick(PlayerCharacter * player, float * outAngle, const char ** how)
+	{
+		__try { return PriorityPickInner(player, outAngle, how); }
+		__except(EXCEPTION_EXECUTE_HANDLER) { return NULL; }
+	}
+
+	Actor * LastTargetPickInner(PlayerCharacter * player)
+	{
+		const DWORD now = GetTickCount();
+		if(g_cfg.lockLastMs <= 0 || !g_prevLockId || (DWORD)(now - g_prevLockTick) > (DWORD)g_cfg.lockLastMs) return NULL;
+		Actor * a = ActorFromId(g_prevLockId);
+		if(!a || a == (Actor *)player) return NULL;
+		if(!LockEligible(a, player, NULL, 0) || !InLockRange(player, a) || LosState(a, true, true) == 0) return NULL;
+		return a;
+	}
+	Actor * SafeLastTargetPick(PlayerCharacter * player)
+	{
+		__try { return LastTargetPickInner(player); }
+		__except(EXCEPTION_EXECUTE_HANDLER) { return NULL; }
+	}
+
 	void LockToggle()
 	{
 		PlayerCharacter * player = Engine::Player();
@@ -2370,9 +2472,33 @@ namespace
 		if(g_lockActive) { _MESSAGE("lock: another lock-on (LockOn.dll) is active - remove it, this mod replaces it"); return; }
 
 		float ang = 0.0f;
-		g_pickLog = true;
-		Actor * a = SafePickTarget(player, 0, 0, &ang);
-		g_pickLog = false;
+		const char * how = NULL;
+		Actor * a = NULL;
+		if(g_cfg.lockPriority == 1 || g_cfg.lockPriority == 2) a = SafePriorityPick(player, &ang, &how);
+		if(!a)
+		{
+			g_pickLog = true;
+			a = SafePickTarget(player, 0, 0, &ang);
+			g_pickLog = false;
+		}
+		if(!a)
+		{
+			Actor * lt = SafeLastTargetPick(player);
+			if(lt)
+			{
+				_MESSAGE("lock: F - back to the last target %08X (%lu ms after losing it)", (unsigned)lt->formID, (unsigned long)(GetTickCount() - g_prevLockTick));
+				g_prevLockId = 0;
+				LockSetTarget(lt, "ON, last target", -1.0f);
+				g_lockManualUntil = GetTickCount() + 1500;
+				return;
+			}
+		}
+		if(a && how)
+		{
+			LockSetTarget(a, how, -1.0f);
+			g_lockManualUntil = GetTickCount() + 1500;
+			return;
+		}
 		if(!a && g_cfg.lockSniper)
 		{
 			Actor * sn = SafeSniperPick(player, &ang);
@@ -3682,6 +3808,12 @@ namespace
 			const float len = sqrtf(ix * ix + iy * iy);
 			if(!(len == len) || len < 0.2f) { s_push = 0; return; }
 			if(len > 1.6f) return;
+			{
+				static bool s_wasRel = false; static int s_rl = 0;
+				const bool relNow = (LONG)(s_relUntil - now) > 0;
+				if(s_wasRel && !relNow && s_rl < 40) { ++s_rl; _MESSAGE("edge guard: active again (you stopped pushing towards the drop)"); }
+				s_wasRel = relNow;
+			}
 			if((LONG)(s_relUntil - now) > 0)
 			{
 				// v0.32.0: solto. Continua solto enquanto empurras para a queda (so volta 0,5 s depois de deixares de empurrar): cair andando nao obriga a saltar.
@@ -4070,7 +4202,22 @@ namespace
 			if(e.moving || !anyWall || g_inDialogue || g_menuGate || PlayerAIDriven()) s_still = 0;
 			else if(!s_still) s_still = tl;
 			const bool hold = g_cfg.wallLeanMs > 0 && !e.moving && anyWall && (!s_still || (DWORD)(tl - s_still) < (DWORD)g_cfg.wallLeanMs);
-			if(hold || g_inDialogue || PlayerAIDriven()) { for(int i = 0; i < 5; ++i) { pw[i] = 999.0f; pt[i] = 0.0f; } }
+			const bool blank = hold || g_inDialogue || PlayerAIDriven();
+			if(blank) { for(int i = 0; i < 5; ++i) { pw[i] = 999.0f; pt[i] = 0.0f; } }
+			{
+				static int s_last = 0, s_wl = 0; static DWORD s_doorT = 0;
+				const int st = !anyWall ? 0 : ((g_inDialogue || PlayerAIDriven()) ? 3 : (hold ? 1 : 2));
+				if(st && st != s_last && s_wl < 60)
+				{
+					++s_wl;
+					if(st == 1) _MESSAGE("wall lean: wall nearby - waiting %d ms standing still before publishing", g_cfg.wallLeanMs);
+					else if(st == 2) _MESSAGE("wall lean: published (%s)", e.moving ? "walking" : "stood still long enough");
+					else _MESSAGE("wall lean: blocked (dialogue / game-controlled player)");
+				}
+				if(st) s_last = st;
+				for(int i = 0; i < 5; ++i)
+					if(g_es.wtype[i] == (float)kFormType_Door && g_es.wall[i] <= 100.0f && (DWORD)(tl - s_doorT) > 3000 && s_wl < 60) { s_doorT = tl; ++s_wl; _MESSAGE("wall lean: a door is not counted as a wall"); break; }
+			}
 		}
 		EnvSet(6, pw[0]); EnvSet(kEnvWallFL, pw[1]); EnvSet(kEnvWallFR, pw[2]); EnvSet(7, pw[3]); EnvSet(8, pw[4]);
 		EnvSet(kEnvTypeL, pt[3]); EnvSet(kEnvTypeR, pt[4]);
@@ -4760,7 +4907,11 @@ namespace
 		const NiPoint3 me = Engine::Position(player);
 		const float ex = pos.x - me.x, ey = pos.y - me.y, ez = pos.z - me.z;
 		const float dist3 = sqrtf(ex * ex + ey * ey + ez * ez);
-		if(dist3 > (g_lockSniper ? g_cfg.lockSniperMax * 1.1f : g_cfg.lockRange * 1.25f)) { LockOff("target too far"); return; }
+		{
+			const float lim = g_lockSniper ? g_cfg.lockSniperMax * 1.1f : g_cfg.lockRange * 1.25f;
+			if(dist3 > lim) { LockOff("target too far"); return; }
+			g_dotWarnDist = (g_cfg.lockRangeWarn && dist3 > lim * (float)g_cfg.lockRangeWarnPct * 0.01f) ? 1 : 0;
+		}
 
 		// v0.28.1: regra da parede (TDM): sem linha de visao durante LockWallMs seguidos o lock larga (qualquer instante com visao zera a contagem).
 		if(g_cfg.lockWallRule && g_cfg.requireLos && !g_lockSniper)
@@ -4773,6 +4924,7 @@ namespace
 				LosState(a, false);						// atualiza a cache (a thread do jogo refaz o teste a cada ~400 ms)
 				int raw = -1;
 				for(int i = 0; i < 64; ++i) if(g_losCache[i].id == a->formID) { raw = g_losCache[i].res; break; }
+				g_dotWarnLos = (g_cfg.lockRangeWarn && raw == 0) ? 1 : ((raw > 0) ? 0 : g_dotWarnLos);
 				if(raw == 0)
 				{
 					if(!s_wallSince) s_wallSince = now ? now : 1;
@@ -4938,6 +5090,69 @@ namespace
 		g_lastTargetId = a->formID;
 		g_active = 1;
 		g_endTick = now + 1000;
+	}
+
+	// v0.33.0: evento de golpe do jogo (sem Papyrus). So regista quando o jogador e quem bate ou quem leva; o resto o jogo continua a tratar.
+	class HitSink : public BSTEventSink<TESHitEvent>
+	{
+	public:
+		virtual EventResult ReceiveEvent(TESHitEvent * evn, EventDispatcher<TESHitEvent> * dispatcher)
+		{
+			if(!evn || !g_gameLive || g_cfg.lockPriority < 2 || !g_cfg.lockEnabled || !g_cfg.enabled) return kEvent_Continue;
+			__try
+			{
+				PlayerCharacter * p = Engine::Player();
+				TESObjectREFR * t = evn->target, * c = evn->caster;
+				if(!p || !t || !c || t == c) return kEvent_Continue;
+				TESObjectREFR * other = NULL; LONG kind = 0;
+				if(c == (TESObjectREFR *)p) { other = t; kind = 1; }
+				else if(t == (TESObjectREFR *)p) { other = c; kind = 2; }
+				if(!other || other->formType != kFormType_Character) return kEvent_Continue;
+				const DWORD now = GetTickCount();
+				g_hitId = (LONG)other->formID; g_hitKind = kind; g_hitTick = now;
+				if(kind == 2) { g_atkId = (LONG)other->formID; g_atkTick = now; }
+				InterlockedIncrement(&g_hitSeq);
+			}
+			__except(EXCEPTION_EXECUTE_HANDLER) { }
+			return kEvent_Continue;
+		}
+	};
+	HitSink g_hitSink;
+
+	// v0.33.0: modo 3 (automatico por combate): o lock vai para quem eu acerto / quem me acerta.
+	void AutoCombatTickInner(PlayerCharacter * player, DWORD now)
+	{
+		static LONG s_seq = 0;
+		const LONG seq = g_hitSeq;
+		if(seq == s_seq) return;
+		s_seq = seq;
+		if(g_cfg.lockPriority != 3 || !g_cfg.lockEnabled || !g_cfg.enabled) return;
+		if(g_lockActive || g_frozen || g_menuGate || PlayerAIDriven() || g_lockCamFreeze) return;
+		const UInt32 id = (UInt32)g_hitId;
+		if(!id || (DWORD)(now - g_hitTick) > 600) return;
+		if(g_lockOwn)
+		{
+			if((UInt32)g_lockId == id) return;
+			if((DWORD)(now - g_autoSwitchTick) < (DWORD)g_cfg.lockAutoGapMs) return;
+			if((LONG)(g_lockManualUntil - now) > 0) return;
+		}
+		else
+		{
+			if(!g_cfg.lockAutoStart) return;
+			if((LONG)(g_autoBlockUntil - now) > 0) return;
+			if((DWORD)(now - g_autoSwitchTick) < (DWORD)g_cfg.lockAutoGapMs) return;
+		}
+		Actor * a = ActorFromId(id);
+		if(!a || a == (Actor *)player) return;
+		if(!LockEligible(a, player, NULL, 0) || !InLockRange(player, a)) return;
+		_MESSAGE("lock: auto combat - %s %08X%s", g_hitKind == 1 ? "you hit" : "you were hit by", (unsigned)id, g_lockOwn ? " (switching)" : " (locking on)");
+		LockSetTarget(a, g_lockOwn ? "auto-combat switch to" : "auto-combat ON, target", -1.0f);
+		g_autoSwitchTick = now;
+	}
+	void SafeAutoCombatTick(PlayerCharacter * player, DWORD now)
+	{
+		__try { AutoCombatTickInner(player, now); }
+		__except(EXCEPTION_EXECUTE_HANDLER) { }
 	}
 
 	void SafeLockTick(PlayerCharacter * player, DWORD now)
@@ -5512,7 +5727,12 @@ namespace
 			if(s.drawnColor != rgb || s.drawnSkin != s.skin) { DrawDotShape(clip, s.skin, rgb); s.drawnColor = rgb; s.drawnSkin = s.skin; }
 			GFxValue::DisplayInfo di;
 			di.SetVisible(visible);
-			if(visible) { di.SetPosition(xs, ys); di.SetScale(scale, scale); di.SetAlpha(alpha); }
+			if(visible)
+			{
+				const bool warn = g_cfg.lockRangeWarn && g_lockOwn && (g_dotWarnDist || g_dotWarnLos || g_lockLostSince);
+				di.SetPosition(xs, ys); di.SetScale(scale, scale);
+				di.SetAlpha((warn && ((now / 180) & 1)) ? alpha * 0.3 : alpha);		// v0.33.0: pisca perto de perder o alvo
+			}
 			clip.SetDisplayInfo(&di);
 		}
 		else if(s.skin == 2)
@@ -6067,6 +6287,7 @@ namespace
 			}
 
 			// Lock-on proprio: valida o alvo e calcula o ponto de mira.
+			SafeAutoCombatTick(player, now);
 			if(g_lockOwn) SafeLockTick(player, now);
 
 			// Durante a sessao o alvo mais proximo e reavaliado aqui, mesmo sem carregar em nada.
@@ -6427,7 +6648,9 @@ namespace
 				//  - camera presa ao corpo (0xB4 = 0): escreve-se o angulo da propria camera;
 				//  - camera de deslocamento (0xB4 = 1, TDM): o deslocamento caminha para (alvo - corpo).
 				const bool bowLockCam = coeusProfile && g_cfg.bowLockCamera && BowAiming(player);
-				if(g_lockOwn && !g_lockCamFreeze && (coeusProfile ? (bowLockCam || viewCtl) : !firstPerson))		// v0.28.3: em 1a pessoa nao se escreve na camera de 3a (deixa trocar de vista)		// v0.28.2: no perfil Normal a camera segue SEMPRE o alvo (nao e opcao)
+				const bool tailOn = !g_lockOwn && !coeusProfile && (LONG)(g_camTailUntil - now) > 0 && g_camTailMs;
+				const float tailFrac = tailOn ? (float)(LONG)(g_camTailUntil - now) / (float)g_camTailMs : 0.0f;
+				if((g_lockOwn || tailOn) && !g_lockCamFreeze && (coeusProfile ? (bowLockCam || viewCtl) : !firstPerson))		// v0.28.3: em 1a pessoa nao se escreve na camera de 3a (deixa trocar de vista)		// v0.28.2: no perfil Normal a camera segue SEMPRE o alvo (nao e opcao)
 				{
 					g_camWriteTick = now;
 					// Com o arco puxado (FreeCam) a camera centra o alvo a partir da posicao REAL da camera, mais depressa e sem zona morta.
@@ -6441,7 +6664,7 @@ namespace
 					s_bowPrev = instBow;
 					const bool snapNow = instBow && (LONG)(s_bowSnapUntil - now) > 0;
 					const float gainC = !coeusProfile ? 1.0f : (instBow ? 1.0f : (gentle ? 0.8f : 0.5f));		// v0.28.4: Normal = modo duro: correcao total, sem suavizacao
-					const float camSmooth = !coeusProfile ? 30.0f : instBow ? (snapNow ? 400.0f : 120.0f) : (gentle ? (g_cfg.lockCameraSmooth > 14.0f ? g_cfg.lockCameraSmooth : 14.0f) : (viewCtl ? softSm : g_cfg.lockCameraSmooth));
+					const float camSmooth = !coeusProfile ? (tailOn ? 4.0f + 26.0f * tailFrac : 30.0f) : instBow ? (snapNow ? 400.0f : 120.0f) : (gentle ? (g_cfg.lockCameraSmooth > 14.0f ? g_cfg.lockCameraSmooth : 14.0f) : (viewCtl ? softSm : g_cfg.lockCameraSmooth));
 					const float dzRad = viewCtl ? softDz : ((bowLockCam || !coeusProfile) ? 0.0f : g_cfg.camDeadZoneDeg * kPi / 180.0f);		// v0.28.2: perfil Normal sem zona morta: a mira fica no centro do alvo
 					const float camMax = !coeusProfile ? 50.0f : instBow ? 25.0f : (gentle ? maxRad : (viewCtl ? softMax : maxRad));
 					UInt8 * cs = ThirdPersonStatePtr();
@@ -7030,6 +7253,7 @@ namespace
 				KtInstall();
 				_MESSAGE("keytrace-mask: KeytraceMode=%d DmkMode=%d", g_cfg.ktMode, g_cfg.dmkMode);
 				if(g_cfg.dmkKeytrace) KtInstallHasMe();
+				if(g_hitEventDispatcher) { g_hitEventDispatcher->AddEventSink(&g_hitSink); _MESSAGE("hit events: listening (LockPriority=%d)", g_cfg.lockPriority); }
 				break;
 
 			case SKSEMessagingInterface::kMessage_PreLoadGame:

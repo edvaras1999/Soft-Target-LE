@@ -1,7 +1,7 @@
 # SoftTarget LE
 
 Plugin SKSE **sin scripts Papyrus en el juego** para Skyrim LE 1.9.32 + SKSE 1.7.3, con menú MCM de SkyUI.
-Versión actual: **0.32.2** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
+Versión actual: **0.33.0** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
 Versión en portugués: [README.pt.md](README.pt.md).
 
 ## Qué hace
@@ -41,6 +41,16 @@ Pestaña **Actions** > "Build SoftTarget LE" > Run workflow (también corre en c
 
 ## API para otros plugins
 La DLL exporta `SoftTarget_GetLockedFormID` y `SoftTarget_GetAssistFormID` (FormID del objetivo del lock y del objetivo de ayuda). La documentación de la API y de los sensores RaySense (para aplicarlos directamente en Themis OAR) se entregará en un documento aparte.
+
+## Cambios de la 0.33.0
+
+- **Prioridad de objetivo con F** (`LockPriority`, menú KHA-OS > Lock / Mira): 0 = el más cercano a la mira (como antes), 1 = el más cercano a ti, 2 = quien te atacó hace poco, 3 = **automático por combate**.
+- **Modo automático por combate:** el lock pasa solo a quien golpeas o a quien te golpea (evento de golpe del juego, sin Papyrus). Pausa mínima entre cambios (`LockAutoSwitchGapMs`, 1500 ms), respeta un cambio manual reciente, ignora aliados, muertos y seguidores. `LockAutoStart=1` hace que también fije solo al entrar en combate; al soltar el lock con la tecla no vuelve a fijar durante `LockAutoReleaseMs` (3000 ms).
+- **Último objetivo:** si la mira no tiene a nadie, F vuelve al último objetivo perdido hace menos de `LockLastTargetMs` (3000 ms), si sigue vivo, visible y al alcance.
+- **Parada suave de la cámara** (`LockSoftReleaseMs`, 250 ms, solo perfil Normal): al morir el objetivo, quedar tras una pared o muy lejos, la cámara frena en vez de pararse de golpe. El FreeCam no se toca.
+- **Aviso de alcance:** el punto (aspectos 0 y 1) parpadea al acercarte al límite de distancia o al perder la visión (`LockRangeWarn`, `LockRangeWarnPercent`).
+- Logs nuevos de Edge (guardia activa de nuevo) y Wall Lean (espera, publicado, bloqueado, puertas).
+- Nota de compilación: se añade `GameEvents.cpp` del SKSE al proyecto (evento de golpe).
 
 ## Cambios de la 0.32.2
 - **Riel de la viga**: la zona sin corrección de la 0.32.0/0.32.1 era mayor que las vigas finas y el jugador solo era atraído cuando ya se salía. Ahora es proporcional al ancho (25 % de la semianchura, mínimo 1,5), con histéresis y velocidad de giro limitada a 0,8 rad/s. Valores por defecto: `BeamRailMaxDegrees=14`, `BeamRailSmoothMs=250`. El log trae una línea por segundo en el riel.
