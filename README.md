@@ -1,7 +1,7 @@
 # SoftTarget LE
 
 Plugin SKSE **sin scripts Papyrus en el juego** para Skyrim LE 1.9.32 + SKSE 1.7.3, con menú MCM de SkyUI.
-Versión actual: **0.32.0** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
+Versión actual: **0.32.2** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
 Versión en portugués: [README.pt.md](README.pt.md).
 
 ## Qué hace
@@ -41,6 +41,11 @@ Pestaña **Actions** > "Build SoftTarget LE" > Run workflow (también corre en c
 
 ## API para otros plugins
 La DLL exporta `SoftTarget_GetLockedFormID` y `SoftTarget_GetAssistFormID` (FormID del objetivo del lock y del objetivo de ayuda). La documentación de la API y de los sensores RaySense (para aplicarlos directamente en Themis OAR) se entregará en un documento aparte.
+
+## Cambios de la 0.32.2
+- **Riel de la viga**: la zona sin corrección de la 0.32.0/0.32.1 era mayor que las vigas finas y el jugador solo era atraído cuando ya se salía. Ahora es proporcional al ancho (25 % de la semianchura, mínimo 1,5), con histéresis y velocidad de giro limitada a 0,8 rad/s. Valores por defecto: `BeamRailMaxDegrees=14`, `BeamRailSmoothMs=250`. El log trae una línea por segundo en el riel.
+- **Punto en pantalla**: desaparece al instante cuando el objetivo muere o se pierde (solo la tecla del lock conserva la animación de salida, ahora de 300 ms); no se muestra sobre un objetivo que muere; la actualización del punto no queda bloqueada por una tarea pendiente más de 200 ms.
+- Corregido en la 0.32.1: el receptor de input no se registraba porque `DiagInputSink` se leía antes del `.ini`.
 
 ## Cambios de la 0.32.0
 - **Menú KHA-OS**: la DLL exporta la API v2 de KHA-OS (`KHAOS_Query`, `KHAOS_SetHosted`, `KHAOS_ToggleMenu`, `KHAOS_IsMenuOpen`, `KHAOS_RenderFrame`, `KHAOS_ProcessWndProc`). Categoría "Gameplay" (nombre provisional). Seis pestañas (General, Lock/Puntería, Arco, RaySense, Punto, Diagnóstico) en inglés, portugués y español (`Language` 0/1/2). Escribe en `SoftTargetLE.ini`, que el mod relee solo. Con el menú abierto el mod no lee ni escribe en el juego. El MCM de SkyUI no cambió.

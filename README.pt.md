@@ -1,6 +1,6 @@
 # SoftTarget LE (português)
 
-Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.32.0** (fase 1). Versão em espanhol: [README.md](README.md).
+Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.32.2** (fase 1). Versão em espanhol: [README.md](README.md).
 
 ## Resumo
 Lock-On próprio (F / M3 / R3), SoftTarget (perfil FreeCam/Coeus), previsão de disparo, perfis Normal e FreeCam, sensores do ambiente estilo RaySense (para animações OAR), ajuda em vigas e bordas, DMK/Keytrace, interruptor geral e Reparar, pausa nos menus, escolha do dispositivo de entrada. Detalhes e instalação: ver o README em espanhol.
@@ -10,6 +10,11 @@ Substituir `SoftTargetLE.ini` por inteiro e apagar `Textures\Effects\Gradients\S
 
 ## Compilar
 Aba **Actions** > "Build SoftTarget LE" > Run workflow. Descarregar o artefacto **SoftTargetLE-instalacao** e instalar com o MO2.
+
+## v0.32.2
+- **Trilho da viga**: a zona sem correção da 0.32.0/0.32.1 era maior que as vigas finas e o jogador só era puxado quando já estava a sair. Agora é proporcional à largura (25% da meia-largura, mínimo 1,5), com histerese e taxa de rotação limitada a 0,8 rad/s. Valores por defeito repostos: `BeamRailMaxDegrees=14`, `BeamRailSmoothMs=250`. O log traz uma linha por segundo no trilho (`beam rail: offset ..., half-width ..., dead zone ..., tilt ..., speed factor ...`).
+- **Ponto no ecrã**: some logo quando o alvo morre ou se perde (só a tecla do lock mantém a animação de saída, agora de 300 ms); não se mostra num alvo a morrer; a atualização do ponto não fica presa a uma tarefa pendente mais de 200 ms.
+- Corrigido na 0.32.1: o receptor de input não era registado porque `DiagInputSink` se lia antes do `.ini`.
 
 ## v0.32.0
 - **Menu KHA-OS**: o DLL exporta a API v2 do KHA-OS (`KHAOS_Query`, `KHAOS_SetHosted`, `KHAOS_ToggleMenu`, `KHAOS_IsMenuOpen`, `KHAOS_RenderFrame`, `KHAOS_ProcessWndProc`). Categoria "Gameplay" (nome provisório). Seis abas (Geral, Lock/Mira, Arco, RaySense, Ponto, Diagnóstico) em inglês, português e espanhol (`Language` 0/1/2). Grava no `SoftTargetLE.ini`, que o mod relê sozinho. Com o menu aberto o mod não lê nem escreve no jogo. O MCM do SkyUI não mudou.

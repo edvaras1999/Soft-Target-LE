@@ -39,7 +39,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.32.1 (corrige DiagInputSink lido antes do ini; menu KHA-OS; correr ignora Beam/Edge; Edge solta mais cedo; trilho da viga mais suave; Wall Lean com atraso, sem portas nem dialogos)"
+#define PLUGIN_VERSION_STR	"0.32.2 (trilho da viga: zona sem correcao proporcional a largura; ponto some logo; menu KHA-OS; correr ignora Beam/Edge; Edge solta mais cedo; trilho da viga mais suave; Wall Lean com atraso, sem portas nem dialogos)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -373,8 +373,8 @@ namespace
 		{ "ExternalLink",			'i', &g_cfg.extLink,			1.0f },
 		{ "DiagThreadsOff",			'i', &g_cfg.diagThreadsOff,	0.0f },
 		{ "EdgeReleaseMs",			'i', &g_cfg.edgeReleaseMs,	400.0f },
-		{ "BeamRailMaxDegrees",		'i', &g_cfg.railMaxDeg,		10.0f },
-		{ "BeamRailSmoothMs",		'i', &g_cfg.railSmoothMs,	350.0f },
+		{ "BeamRailMaxDegrees",		'i', &g_cfg.railMaxDeg,		14.0f },
+		{ "BeamRailSmoothMs",		'i', &g_cfg.railSmoothMs,	250.0f },
 		{ "WallLeanDelayMs",		'i', &g_cfg.wallLeanMs,		2500.0f },
 		{ "DiagInputSink",			'i', &g_cfg.diagSink,			1.0f },
 		{ "BowReleaseTailMs",		'i', &g_cfg.bowReleaseTailMs,	400.0f },
@@ -1955,6 +1955,7 @@ namespace
 		g_targetHandle = 0;
 		g_endReason = 4;
 		g_active = 0;
+		g_dotSoftExit = (why && strcmp(why, "key pressed") == 0) ? 1 : 0;
 		_MESSAGE("lock: OFF (%s)", why);
 	}
 
@@ -3614,11 +3615,11 @@ namespace
 			const float lat = g_railLat;
 			// v0.26.5: correcao por ROTACAO DO RUMO (como o equilibrio no Assassin's Creed): o movimento segue a tangente e inclina-se no maximo 14 graus
 			// para o centro, suavizado (EMA 250 ms). Sem somar movimento lateral: o corpo nao treme e a orientacao segue a viga.
-			// v0.32.0 (zigzag): o centro da viga vem medido de 10 em 10 unidades (erro de +-5): com a zona morta antiga (1 + 0,35*meia largura = ~3 numa viga fina)
-			// a correcao reagia ao proprio ruido. Agora: zona morta com piso de 5 unidades, histerese (depois de corrigir so para quando entra em 40% da zona),
-			// inclinacao maxima e suavizacao no .ini, e limite da taxa de rotacao do rumo.
-			float hw = g_beamHalf; if(hw < 6.0f) hw = 6.0f; if(hw > 60.0f) hw = 60.0f;
-			const float dz = 5.0f + 0.35f * hw;
+			// v0.32.2: o centro da viga vem medido de 10 em 10 unidades (erro de +-5). A zona morta fixa da 0.32.0/1 (5 + 0,35*meia largura) era maior que as vigas finas
+			// (meia largura 5-10) e o jogador so era puxado quando ja estava a sair. Agora a zona morta e proporcional a largura (25% da meia largura, minimo 1,5);
+			// o ruido da medicao trata-se com o filtro do centro (20% por leitura), a histerese (para de corrigir a 40% da zona) e o limite da taxa de rotacao.
+			float hw = g_beamHalf; if(hw < 4.0f) hw = 4.0f; if(hw > 60.0f) hw = 60.0f;
+			float dz = 0.25f * hw; if(dz < 1.5f) dz = 1.5f;
 			static bool s_corr = false;
 			if(fabsf(lat) > dz) s_corr = true; else if(fabsf(lat) < 0.4f * dz) s_corr = false;
 			float th = s_corr ? (lat - (lat > 0.0f ? 0.4f * dz : -0.4f * dz)) / (hw + 8.0f) : 0.0f;
@@ -3629,9 +3630,13 @@ namespace
 				const DWORD dtm = s_tht ? (DWORD)(tn - s_tht) : 100; s_tht = tn;
 				const float al = dtm > 300 ? 1.0f : 1.0f - expf(-(float)dtm / (float)g_cfg.railSmoothMs);
 				float dth = (th - s_th) * al;
-				const float mx = 0.5f * (float)(dtm > 100 ? 100 : dtm) * 0.001f;		// no maximo 0,5 rad/s
+				const float mx = 0.8f * (float)(dtm > 100 ? 100 : dtm) * 0.001f;		// no maximo 0,8 rad/s
 				if(dth > mx) dth = mx; if(dth < -mx) dth = -mx;
 				s_th += dth;
+			}
+			{
+				static DWORD s_rt = 0; static int s_rn = 0;
+				if(s_rn < 120 && (DWORD)(tn - s_rt) >= 1000) { s_rt = tn; ++s_rn; _MESSAGE("beam rail: offset %.1f, half-width %.1f, dead zone %.1f, tilt %.1f deg, speed factor %.2f", lat, hw, dz, s_th * 57.2958f, fabsf(along) / (len > 0.01f ? len : 1.0f)); }
 			}
 			const float aMag = fabsf(along), sgn = along >= 0.0f ? 1.0f : -1.0f;
 			float nx = aMag * (sgn * sa * cosf(s_th) + ca * sinf(s_th)), ny = aMag * (sgn * ca * cosf(s_th) - sa * sinf(s_th));
@@ -4730,6 +4735,7 @@ namespace
 		if(!a || a->formID != (UInt32)g_lockId) { g_lockActor = NULL; return; }
 
 		const UInt32 life = Engine::LifeState(a);
+		g_dotTargetGone = (life == 1 || life == 2 || life == 5) ? 1 : 0;
 		{
 			static UInt32 s_lastLife = 0xFFFF; static int s_lifeLogN = 0;
 			if(life != s_lastLife) { s_lastLife = life; if(s_lifeLogN < 80) { ++s_lifeLogN; _MESSAGE("lock: target %08X life state is now %u (t=%lu ms, player AI-driven %d)", (unsigned)a->formID, (unsigned)life, (unsigned long)now, (int)PlayerAIDriven()); } }
@@ -4948,6 +4954,8 @@ namespace
 	volatile LONG	g_dotPrewarm = 0;		// v0.31.2: 1 = criar o clip (escondido) mesmo sem lock, para o .swf nao ser carregado so no 1o lock (parava a thread ~420 ms)
 	volatile float	g_dotWX = 0.0f, g_dotWY = 0.0f, g_dotWZ = 0.0f;
 	volatile LONG	g_dotPending = 0;
+	volatile LONG	g_dotSoftExit = 0;			// v0.32.2: 1 = tirou-se o lock a mao (tecla): o ponto sai com a animacao; em qualquer outro caso (alvo morto, perdido) some logo
+	volatile LONG	g_dotTargetGone = 0;		// v0.32.2: alvo do lock a morrer/morto/reciclado: o ponto nao se mostra
 	volatile DWORD	g_dotQueuedAt = 0;
 	volatile LONG	g_dotShown = 0;
 	volatile LONG	g_dotDisabled = 0;
@@ -5544,10 +5552,20 @@ namespace
 			}
 			else if(s.shown)
 			{
-				GFxValue t[1], r;
-				t[0].SetBool(true);
-				ret.Invoke("updateData", &r, t, 1);			// animacao de saida
-				s.hideAt = now + 450;
+				if(g_dotSoftExit)
+				{
+					GFxValue t[1], r;
+					t[0].SetBool(true);
+					ret.Invoke("updateData", &r, t, 1);			// animacao de saida (so quando tiraste o lock a mao)
+					s.hideAt = now + 300;
+				}
+				else
+				{
+					GFxValue::DisplayInfo di;				// v0.32.2: alvo morto ou perdido: desaparece logo
+					di.SetVisible(false);
+					ret.SetDisplayInfo(&di);
+					s.hideAt = 0;
+				}
 			}
 			if(!visible && s.hideAt && now >= s.hideAt)
 			{
@@ -5558,7 +5576,7 @@ namespace
 			}
 		}
 		s.shown = visible;
-		g_dotShown = visible ? 1 : 0;
+		g_dotShown = (visible || s.hideAt) ? 1 : 0;		// v0.32.2: enquanto a animacao de saida corre o ponto continua a ser atualizado de 16 em 16 ms
 	}
 
 	void DotUpdate()
@@ -5589,7 +5607,7 @@ namespace
 		const bool busy = g_dotShow || g_dotShown;
 		static DWORD lastQ = 0;
 		if(now - lastQ < (busy ? 16u : 400u)) return;
-		if(g_dotPending && (now - g_dotQueuedAt) < 500) return;
+		if(g_dotPending && (now - g_dotQueuedAt) < 200) return;
 		lastQ = now;
 		g_dotPending = 1;
 		g_dotQueuedAt = now;
@@ -6075,7 +6093,7 @@ namespace
 			// Ponto no ecra: diz-se onde esta o alvo; o desenho e feito pela thread da interface (DotPump).
 			{
 				bool show = false;
-				if(g_lockOwn && g_cfg.dotLock && g_lockActor)
+				if(g_lockOwn && g_cfg.dotLock && g_lockActor && !g_dotTargetGone)
 				{
 					g_dotWX = g_lockCenter[0]; g_dotWY = g_lockCenter[1]; g_dotWZ = g_lockCenter[2];
 					show = true;
@@ -6085,6 +6103,7 @@ namespace
 					g_dotWX = g_findCenter[0]; g_dotWY = g_findCenter[1]; g_dotWZ = g_findCenter[2];
 					show = true;
 				}
+				if(show) g_dotSoftExit = 0;
 				g_dotShow = show ? 1 : 0;
 				g_dotPrewarm = (g_gameLive && g_cfg.enabled && g_cfg.dotSkin >= 2 && g_cfg.dotPrewarmOn && (g_cfg.dotLock || g_cfg.dotSoft)) ? 1 : 0;		// so os .swf (skins 2 e 3) pesam; os outros desenham-se no plugin
 				DotPump(now);

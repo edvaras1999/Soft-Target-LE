@@ -381,8 +381,8 @@ namespace KhaosHost
 		list.push_back({ 3, kChoice, Tr("Sensor performance", "Desempenho dos sensores", "Rendimiento de sensores"), "SoftTarget", "EnvPerformance", 0, 2, 1, 2, nullptr, ChoicesPerf(), 3, kActNone });
 		list.push_back({ 3, kToggle, Tr("Beam rail", "Trilho da viga", "Riel de viga"), "SoftTarget", "BeamRail", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 3, kToggle, Tr("Beam assist", "Assistencia na viga", "Asistencia en viga"), "SoftTarget", "BeamAssist", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 3, kInt, Tr("Beam rail max tilt", "Inclinacao maxima do trilho", "Inclinacion maxima del riel"), "SoftTarget", "BeamRailMaxDegrees", 3, 20, 1, 10, "%d deg", nullptr, 0, kActNone });
-		list.push_back({ 3, kInt, Tr("Beam rail smoothing", "Suavizacao do trilho", "Suavizado del riel"), "SoftTarget", "BeamRailSmoothMs", 100, 1500, 50, 350, "%d ms", nullptr, 0, kActNone });
+		list.push_back({ 3, kInt, Tr("Beam rail max tilt", "Inclinacao maxima do trilho", "Inclinacion maxima del riel"), "SoftTarget", "BeamRailMaxDegrees", 3, 20, 1, 14, "%d deg", nullptr, 0, kActNone });
+		list.push_back({ 3, kInt, Tr("Beam rail smoothing", "Suavizacao do trilho", "Suavizado del riel"), "SoftTarget", "BeamRailSmoothMs", 100, 1500, 50, 250, "%d ms", nullptr, 0, kActNone });
 		list.push_back({ 3, kToggle, Tr("Slow down at beam end", "Abrandar no fim da viga", "Frenar al final de la viga"), "SoftTarget", "BeamEndSlow", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 3, kToggle, Tr("Align when jumping to a beam", "Alinhar ao saltar para viga", "Alinear al saltar a viga"), "SoftTarget", "BeamJumpAlign", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 3, kToggle, Tr("Edge zone animations", "Animacoes de borda", "Animaciones de borde"), "SoftTarget", "EdgeZone", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
