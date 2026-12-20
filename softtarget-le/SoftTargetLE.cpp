@@ -40,7 +40,7 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.33.0 (prioridade de alvo no F; lock automatico por combate; ultimo alvo; recentrar suave ao morrer; aviso de alcance no ponto; logs de Edge e Wall Lean)"
+#define PLUGIN_VERSION_STR	"0.33.1 (diagnostico do arco: linhas bowpitch no log com Verbose=1; resto igual a 0.33.0)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -6796,6 +6796,25 @@ namespace
 										{
 											s_adFrozen = true;
 											static int s_adLog = 0; if(s_adLog < 20) { ++s_adLog; _MESSAGE("bowcam: the camera does not follow the pitch command (gain %.2f after %.1f deg) - correction held for this draw", gain, dcp * 57.2958f); }
+										}
+									}
+									{
+										// v0.33.1: diagnostico (so Verbose): o que pedimos vs o que a camera fez com o arco puxado e lock.
+										static DWORD s_bpL = 0; static int s_bpN = 0;
+										if(g_cfg.verbose && s_bpN < 400 && (DWORD)(now - s_bpL) >= 100)
+										{
+											s_bpL = now; ++s_bpN;
+											float zd = -1.0f, zh = -1.0f;
+											PlayerCamera * zc = PlayerCamera::GetSingleton();
+											if(zc && zc->cameraNode)
+											{
+												const NiPoint3 pp = Engine::Position(player); const NiPoint3 c3 = zc->cameraNode->m_worldTransform.pos;
+												zd = sqrtf((pp.x - c3.x) * (pp.x - c3.x) + (pp.y - c3.y) * (pp.y - c3.y) + (pp.z - c3.z) * (pp.z - c3.z));
+												zh = c3.z - pp.z;
+											}
+											_MESSAGE("bowpitch: cam pitch %.2f deg | pitch wanted %.2f deg | ray up %.2f deg | aim up %.2f deg | error %.2f deg | held %d | camDist %.0f camHeight(above feet) %.0f | 5C %.3f 60 %.3f B0 %.3f",
+													 cp * 57.2958f, want * 57.2958f, rayUp * 57.2958f, aimUp * 57.2958f, g_ctrErrPitch * 57.2958f, s_adFrozen ? 1 : 0, zd, zh,
+													 *(float *)(cs + 0x5C), *(float *)(cs + 0x60), *(float *)(cs + 0xB0));
 										}
 									}
 									if(s_adFrozen) want = cp;

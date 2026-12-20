@@ -1,6 +1,6 @@
 # SoftTarget LE (português)
 
-Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.33.0** (fase 1). Versão em espanhol: [README.md](README.md).
+Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.33.1** (fase 1). Versão em espanhol: [README.md](README.md).
 
 ## Resumo
 Lock-On próprio (F / M3 / R3), SoftTarget (perfil FreeCam/Coeus), previsão de disparo, perfis Normal e FreeCam, sensores do ambiente estilo RaySense (para animações OAR), ajuda em vigas e bordas, DMK/Keytrace, interruptor geral e Reparar, pausa nos menus, escolha do dispositivo de entrada. Detalhes e instalação: ver o README em espanhol.
@@ -10,6 +10,10 @@ Substituir `SoftTargetLE.ini` por inteiro e apagar `Textures\Effects\Gradients\S
 
 ## Compilar
 Aba **Actions** > "Build SoftTarget LE" > Run workflow. Descarregar o artefacto **SoftTargetLE-instalacao** e instalar com o MO2.
+
+## v0.33.1
+
+- Só diagnóstico: com `Verbose=1` e o arco puxado com lock, o log traz linhas `bowpitch:` (inclinação pedida e real, distância e altura da câmara) para corrigir a inclinação vertical com o arco.
 
 ## v0.33.0
 
