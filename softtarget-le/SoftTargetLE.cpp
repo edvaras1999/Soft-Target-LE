@@ -40,7 +40,16 @@
 #include <stdlib.h>
 
 #define PLUGIN_NAME			"SoftTargetLE"
-#define PLUGIN_VERSION_STR	"0.33.1 (diagnostico do arco: linhas bowpitch no log com Verbose=1; resto igual a 0.33.0)"
+// v0.33.2: dois pacotes a partir da mesma fonte. O vcxproj define SOFTTARGET_MENU_KHAOS ou SOFTTARGET_MENU_MCM.
+#if !defined(SOFTTARGET_MENU_KHAOS) && !defined(SOFTTARGET_MENU_MCM)
+#define SOFTTARGET_MENU_KHAOS
+#endif
+#ifdef SOFTTARGET_MENU_KHAOS
+#define ST_BUILD_MENU	"KHA-OS menu"
+#else
+#define ST_BUILD_MENU	"MCM menu"
+#endif
+#define PLUGIN_VERSION_STR	"0.33.2 (dois pacotes: KHA-OS ou MCM; item unico de perfil; log das chaves do ini que mudam)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
 #define PLUGIN_INI_NAME		"SoftTargetLE.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
@@ -554,6 +563,9 @@ namespace
 		const bool found = g_iniPath[0] && FileExists(g_iniPath);
 		if(found) RefreshIniStamp();
 
+		static bool s_cfgLoaded = false;
+		float prevVal[kNumOpts];
+		for(int i = 0; i < kNumOpts; ++i) prevVal[i] = (g_opts[i].type == 'i') ? (float)*(int *)g_opts[i].ptr : *(float *)g_opts[i].ptr;
 		for(int i = 0; i < kNumOpts; ++i)
 		{
 			if(g_opts[i].type == 'i') *(int *)g_opts[i].ptr = ReadInt(g_opts[i].key, (int)g_opts[i].def);
@@ -729,6 +741,23 @@ namespace
 			if(!tmp[0]) g_cfg.ktMode = ReadInt("DmkKeytrace", 1) ? (ReadInt("KeytraceCombatOnly", 1) ? 2 : 1) : 0;
 		}
 		ApplyDerived();
+
+		if(s_cfgLoaded)
+		{
+			// v0.33.2: diz que chaves do .ini mudaram (menu KHA-OS, MCM ou edicao a mao).
+			int n = 0;
+			for(int i = 0; i < kNumOpts; ++i)
+			{
+				const float cur = (g_opts[i].type == 'i') ? (float)*(int *)g_opts[i].ptr : *(float *)g_opts[i].ptr;
+				if(fabsf(cur - prevVal[i]) > 1e-6f)
+				{
+					if(n < 30) _MESSAGE("config changed: %s %g -> %g", g_opts[i].key, prevVal[i], cur);
+					++n;
+				}
+			}
+			if(n > 30) _MESSAGE("config changed: ... and %d more", n - 30);
+		}
+		s_cfgLoaded = true;
 
 		_MESSAGE("config (%s%s): enabled=%d logOnly=%d shape=%s range=%.0f cone=%.0f turn=%.0f smooth=%.1f update=%dms tap=%d hold=%d retarget=%dms holdMs=%d combat=%d lock=%d lockKey=%d lockMode=%d yield=%d hostileList=%d return=%d vertical=%d switchMargin=%.0f tapKeys=%d holdKeys=%d lang=%d",
 				 found ? "ini: " : "NO ini found, defaults; looked for: ", g_iniPath[0] ? g_iniPath : PLUGIN_INI_NAME,
@@ -2036,7 +2065,9 @@ namespace
 
 	bool MenuBlocksInput()
 	{
+#ifdef SOFTTARGET_MENU_KHAOS
 		if(KhaosHost::IsMenuOpen()) { g_menuName = "KHA-OS"; g_menuSoft = 0; return true; }		// v0.32.0: menu do KHA-OS aberto
+#endif
 		__try
 		{
 			MenuManager * mm = MenuManager::GetSingleton();
@@ -6230,7 +6261,8 @@ namespace
 			if((int)coeusProfile != lastProfile)
 			{
 				lastProfile = (int)coeusProfile;
-				_MESSAGE("profile: %s%s", coeusProfile ? "FreeCam / Coeus (directional movement)" : "normal (no directional movement)", g_cfg.profileAuto ? " [auto]" : "");
+				_MESSAGE("profile: %s [%s] (ProfileAuto=%d ProfileMode=%d)", coeusProfile ? "FreeCam / Coeus (directional movement)" : "normal (no directional movement)",
+						 g_cfg.profileAuto ? "automatic: Coeus.ini + weapon state" : "manual: ProfileMode", g_cfg.profileAuto, g_cfg.profileMode);
 			}
 
 			// Correr (Shift + andar) = fugir: a sessao acaba e o corpo volta a ser do jogador / do Coeus.
@@ -7264,7 +7296,9 @@ namespace
 		{
 			case SKSEMessagingInterface::kMessage_DataLoaded:
 				ResolveIniPath();
+#ifdef SOFTTARGET_MENU_KHAOS
 				KhaosHost::SetIniPath(g_iniPath);
+#endif
 				LoadConfig();
 				ResolveExternal();
 				KtResolveMod();
@@ -7328,6 +7362,7 @@ namespace
 extern "C"
 {
 
+#ifdef SOFTTARGET_MENU_KHAOS
 // ---- v0.32.0: API do KHA-OS v2 (o menu e desenhado por este DLL; ver KhaosHost.h)
 bool KHAOS_Query(KHAOS_PluginInfo * out)
 {
@@ -7341,6 +7376,7 @@ void KHAOS_ToggleMenu() { KhaosHost::ToggleMenu(); _MESSAGE("KHA-OS: ToggleMenu 
 bool KHAOS_IsMenuOpen() { return KhaosHost::IsMenuOpen(); }
 void KHAOS_RenderFrame(void * hwnd, void * device, int width, int height) { KhaosHost::RenderFrame(hwnd, device, width, height); }
 bool KHAOS_ProcessWndProc(void * hwnd, unsigned int msg, uintptr_t wParam, intptr_t lParam) { return KhaosHost::ProcessWndProc(hwnd, msg, wParam, lParam); }
+#endif
 
 // API publica para outros plugins. Retorna 0 quando nao existe alvo valido.
 UInt32 SoftTarget_GetLockedFormID()
@@ -7359,7 +7395,7 @@ UInt32 SoftTarget_GetAssistFormID()
 bool SKSEPlugin_Query(const SKSEInterface * skse, PluginInfo * info)
 {
 	gLog.OpenRelative(CSIDL_MYDOCUMENTS, PLUGIN_LOG_FILE);
-	_MESSAGE("SoftTarget LE " PLUGIN_VERSION_STR " (built " __DATE__ " " __TIME__ ")");
+	_MESSAGE("SoftTarget LE " PLUGIN_VERSION_STR " (built " __DATE__ " " __TIME__ ") [package: " ST_BUILD_MENU "]");
 
 	info->infoVersion	= PluginInfo::kInfoVersion;
 	info->name			= PLUGIN_NAME;
@@ -7379,9 +7415,11 @@ bool SKSEPlugin_Query(const SKSEInterface * skse, PluginInfo * info)
 }
 
 // ---- v0.32.0: menu do KHA-OS (callbacks)
+#ifdef SOFTTARGET_MENU_KHAOS
 static void KhaosOnConfigChanged() { g_lastIniCheck = 0; }		// o menu ja gravou o .ini: a proxima verificacao rele-o logo
 static void KhaosOnRecover() { RepairRequest(); }
 static void KhaosOnLog(const char * m) { _MESSAGE("%s", m); }
+#endif
 
 bool SKSEPlugin_Load(const SKSEInterface * skse)
 {
@@ -7393,15 +7431,21 @@ bool SKSEPlugin_Load(const SKSEInterface * skse)
 	}
 
 	g_mainTid = GetCurrentThreadId();
+#ifdef SOFTTARGET_MENU_KHAOS
 	KhaosHost::SetCallbacks(&KhaosOnConfigChanged, &KhaosOnRecover, NULL, NULL, &KhaosOnLog);
+#endif
 	g_taskIface = (SKSETaskInterface *)skse->QueryInterface(kInterface_Task);
 	_MESSAGE("task interface: %s", g_taskIface ? "available (the on-screen dot can be drawn)" : "NOT available (no on-screen dot)");
 
+#ifdef SOFTTARGET_MENU_MCM
 	g_papyrus = (SKSEPapyrusInterface *)skse->QueryInterface(kInterface_Papyrus);
 	if(g_papyrus && g_papyrus->Register(RegisterPapyrus))
 		_MESSAGE("papyrus interface: registration queued");
 	else
 		_MESSAGE("papyrus interface not available - the in-game menu will not work (the .ini still does)");
+#else
+	_MESSAGE("package: KHA-OS menu (no Papyrus, no MCM)");
+#endif
 
 	_MESSAGE("running");
 	return true;

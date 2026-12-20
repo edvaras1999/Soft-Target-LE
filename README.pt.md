@@ -1,6 +1,6 @@
 # SoftTarget LE (português)
 
-Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.33.1** (fase 1). Versão em espanhol: [README.md](README.md).
+Plugin SKSE sem scripts Papyrus no jogo para Skyrim LE 1.9.32 + SKSE 1.7.3, com menu MCM do SkyUI. Versão atual: **0.33.2** (fase 1). Versão em espanhol: [README.md](README.md).
 
 ## Resumo
 Lock-On próprio (F / M3 / R3), SoftTarget (perfil FreeCam/Coeus), previsão de disparo, perfis Normal e FreeCam, sensores do ambiente estilo RaySense (para animações OAR), ajuda em vigas e bordas, DMK/Keytrace, interruptor geral e Reparar, pausa nos menus, escolha do dispositivo de entrada. Detalhes e instalação: ver o README em espanhol.
@@ -10,6 +10,12 @@ Substituir `SoftTargetLE.ini` por inteiro e apagar `Textures\Effects\Gradients\S
 
 ## Compilar
 Aba **Actions** > "Build SoftTarget LE" > Run workflow. Descarregar o artefacto **SoftTargetLE-instalacao** e instalar com o MO2.
+
+## v0.33.2
+
+- **Dois pacotes** a partir do mesmo código (o workflow gera ambos): `SoftTargetLE-KHAOS-instalacao` (menu KHA-OS, sem Papyrus, sem MCM e sem `SoftTarget.esp`) e `SoftTargetLE-MCM-instalacao` (menu MCM, scripts e `SoftTarget.esp`, sem exports `KHAOS_*`). Usar só um. A primeira linha do log diz o pacote.
+- **Item único de perfil** no menu KHA-OS: Automático / Normal / FreeCam. Grava `ProfileAuto` e `ProfileMode` de forma coerente (antes, com o automático ligado, escolher Normal não tinha efeito e o menu não avisava). O MCM fica como estava.
+- O log diz **que chaves do ini mudam** em cada releitura (`config changed: chave antes -> depois`) e porque foi escolhido o perfil ativo.
 
 ## v0.33.1
 

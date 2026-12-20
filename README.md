@@ -1,7 +1,7 @@
 # SoftTarget LE
 
 Plugin SKSE **sin scripts Papyrus en el juego** para Skyrim LE 1.9.32 + SKSE 1.7.3, con menú MCM de SkyUI.
-Versión actual: **0.33.1** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
+Versión actual: **0.33.2** (fase 1). Idioma del menú: inglés / portugués (se cambia en el MCM).
 Versión en portugués: [README.pt.md](README.pt.md).
 
 ## Qué hace
@@ -41,6 +41,12 @@ Pestaña **Actions** > "Build SoftTarget LE" > Run workflow (también corre en c
 
 ## API para otros plugins
 La DLL exporta `SoftTarget_GetLockedFormID` y `SoftTarget_GetAssistFormID` (FormID del objetivo del lock y del objetivo de ayuda). La documentación de la API y de los sensores RaySense (para aplicarlos directamente en Themis OAR) se entregará en un documento aparte.
+
+## Cambios de la 0.33.2
+
+- **Dos paquetes** desde el mismo código (el workflow genera ambos): `SoftTargetLE-KHAOS-instalacion` (menú KHA-OS, sin Papyrus ni MCM ni `SoftTarget.esp`) y `SoftTargetLE-MCM-instalacion` (menú MCM, scripts y `SoftTarget.esp`, sin exports `KHAOS_*`). Usar solo uno. La primera línea del log indica el paquete.
+- **Un único ítem de perfil** en el menú KHA-OS: Automático / Normal / FreeCam. Escribe `ProfileAuto` y `ProfileMode` de forma coherente (antes, con el automático activo, elegir Normal no tenía efecto y el menú no avisaba). El MCM sigue como estaba.
+- El log dice **qué claves del ini cambian** en cada recarga (`config changed: clave antes -> después`) y por qué se eligió el perfil activo.
 
 ## Cambios de la 0.33.1
 

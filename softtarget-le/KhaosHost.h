@@ -95,6 +95,11 @@ namespace KhaosHost
 	{
 		const char * p = IniPathBuf();
 		if(!p[0]) return def;
+		if(strcmp(key, "ProfileSelect") == 0)
+		{
+			if(GetPrivateProfileIntA(sec, "ProfileAuto", 1, p) != 0) return 0;
+			return GetPrivateProfileIntA(sec, "ProfileMode", 1, p) == 1 ? 2 : 1;
+		}
 		return (int)GetPrivateProfileIntA(sec, key, def, p);
 	}
 
@@ -113,6 +118,13 @@ namespace KhaosHost
 	{
 		const char * p = IniPathBuf();
 		if(!p[0]) return;
+		if(strcmp(key, "ProfileSelect") == 0)
+		{
+			WritePrivateProfileStringA(sec, "ProfileAuto", val == 0 ? "1" : "0", p);
+			if(val == 0) WritePrivateProfileStringA(sec, "ProfileMode", "1", p);
+			else WritePrivateProfileStringA(sec, "ProfileMode", val == 2 ? "1" : "0", p);
+			return;
+		}
 		char buf[32] = { 0 };
 		sprintf_s(buf, "%d", val);
 		WritePrivateProfileStringA(sec, key, buf, p);
@@ -272,8 +284,11 @@ namespace KhaosHost
 
 	inline const char * const * ChoicesProfileMode()
 	{
-		static const char * cEn[] = { "Normal", "FreeCam / Coeus" };
-		return cEn;
+		static const char * cEn[] = { "Automatic (reads Coeus.ini)", "Normal (game movement)", "FreeCam / Coeus" };
+		static const char * cPt[] = { "Automatico (le o Coeus.ini)", "Normal (movimento do jogo)", "FreeCam / Coeus" };
+		static const char * cEs[] = { "Automatico (lee Coeus.ini)", "Normal (movimiento del juego)", "FreeCam / Coeus" };
+		const int l = Lang();
+		return l == 1 ? cPt : (l == 2 ? cEs : cEn);
 	}
 
 	inline const char * const * ChoicesViewMode()
@@ -356,8 +371,7 @@ namespace KhaosHost
 
 		list.push_back({ 0, kChoice, Tr("Language", "Idioma", "Idioma"), "SoftTarget", "Language", 0, 2, 1, 0, nullptr, ChoicesLanguage(), 3, kActNone });
 		list.push_back({ 0, kToggle, Tr("Mod enabled", "Mod ativo", "Mod activo"), "SoftTarget", "Enabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 0, kToggle, Tr("Automatic profile (reads Coeus.ini)", "Perfil automatico (le o Coeus.ini)", "Perfil automatico (lee Coeus.ini)"), "SoftTarget", "ProfileAuto", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 0, kChoice, Tr("Profile (if not automatic)", "Perfil (sem automatico)", "Perfil (sin automatico)"), "SoftTarget", "ProfileMode", 0, 1, 1, 1, nullptr, ChoicesProfileMode(), 2, kActNone });
+		list.push_back({ 0, kChoice, Tr("Profile", "Perfil", "Perfil"), "SoftTarget", "ProfileSelect", 0, 2, 1, 0, nullptr, ChoicesProfileMode(), 3, kActNone });
 		list.push_back({ 0, kToggle, Tr("SoftTarget (auto turn on attack)", "SoftTarget (giro ao atacar)", "SoftTarget (giro al atacar)"), "SoftTarget", "SoftTargetEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 0, kToggle, Tr("Lock-on enabled", "Lock-on ativo", "Lock-on activo"), "SoftTarget", "LockEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 0, kInt, Tr("Lock key (scan code)", "Tecla do lock (codigo)", "Tecla del lock (codigo)"), "SoftTarget", "LockKey", 1, 300, 1, 33, "%d", nullptr, 0, kActNone });
