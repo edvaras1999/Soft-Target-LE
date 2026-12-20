@@ -229,12 +229,25 @@ jobs:
           Set-Content -Path "$root\skse\SoftTargetLE\Directory.Build.props" -Value $props
 
           # --- O plugin -----------------------------------------------------------------
-          '=== SoftTargetLE ===' | Out-File $log -Append
-          msbuild "$root\skse\SoftTargetLE\SoftTargetLE.vcxproj" @opts "/p:SdkTrimPrefix=$root" 2>&1 | Tee-Object -FilePath $log -Append
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host '=== PRIMEIROS ERROS (copie daqui) ==='
-            Select-String -Path $log -Pattern ' error ' | Select-Object -First 40 | ForEach-Object { $_.Line.Trim() }
-            throw "A compilacao falhou (codigo $LASTEXITCODE). Veja o build.log."
+          # v0.33.2: duas DLLs a partir da mesma fonte: menu KHA-OS (sem Papyrus) e menu MCM (sem exports KHAOS_*).
+          $variants = @(
+            @{ name = 'kha'; def = 'SOFTTARGET_MENU_KHAOS'; deff = 'exports.def' },
+            @{ name = 'mcm'; def = 'SOFTTARGET_MENU_MCM';   deff = 'exports_mcm.def' }
+          )
+          foreach ($v in $variants) {
+            Get-ChildItem $root -Recurse -Filter SoftTargetLE.dll -ErrorAction SilentlyContinue | Remove-Item -Force
+            "=== SoftTargetLE ($($v.name)) ===" | Out-File $log -Append
+            msbuild "$root\skse\SoftTargetLE\SoftTargetLE.vcxproj" @opts '/t:Rebuild' "/p:SdkTrimPrefix=$root" "/p:StMenuDef=$($v.def)" "/p:StDefFile=$($v.deff)" 2>&1 | Tee-Object -FilePath $log -Append
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "=== PRIMEIROS ERROS ($($v.name)) (copie daqui) ==="
+              Select-String -Path $log -Pattern ' error ' | Select-Object -First 40 | ForEach-Object { $_.Line.Trim() }
+              throw "A compilacao ($($v.name)) falhou (codigo $LASTEXITCODE). Veja o build.log."
+            }
+            $d = Get-ChildItem $root -Recurse -Filter SoftTargetLE.dll | Select-Object -First 1
+            if (-not $d) { throw "A compilacao ($($v.name)) acabou mas nao encontrei a SoftTargetLE.dll." }
+            $vd = Join-Path $env:GITHUB_WORKSPACE "variants\$($v.name)"
+            New-Item -ItemType Directory -Force $vd | Out-Null
+            Copy-Item $d.FullName $vd
           }
 
       - name: Reunir o resultado
@@ -247,6 +260,8 @@ jobs:
             Get-ChildItem $env:SKSE_ROOT -Recurse -Filter SoftTargetLE.dll -ErrorAction SilentlyContinue |
               Copy-Item -Destination $out
           }
+          $variantsDir = Join-Path $env:GITHUB_WORKSPACE 'variants'
+          if (Test-Path $variantsDir) { Copy-Item $variantsDir $out -Recurse -Force }
           $log = Join-Path $env:GITHUB_WORKSPACE 'build.log'
           if (Test-Path $log) { Copy-Item $log $out }
           # Cabecalhos do SKSE copiados para o resultado, para podermos le-los (diagnostico)
@@ -380,44 +395,65 @@ jobs:
           name: papyrus
           path: dl/pex
 
-      - name: Montar o pacote de instalacao
+      - name: Montar os dois pacotes de instalacao
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $ws = $env:GITHUB_WORKSPACE
-          $pkg = Join-Path $ws 'pkg'
-          $plug = Join-Path $pkg 'Data\SKSE\Plugins'
-          $scr = Join-Path $pkg 'Data\Scripts'
-          $src = Join-Path $pkg 'Data\Scripts\Source'
-          New-Item -ItemType Directory -Force $plug, $scr, $src | Out-Null
-
-          # Tudo o que estiver em dist\Data (ini, interface, esp, json do BDI...) entra tal e qual, com as mesmas pastas.
           $dist = Join-Path $ws 'dist\Data'
-          if (Test-Path $dist) { Copy-Item (Join-Path $dist '*') (Join-Path $pkg 'Data') -Recurse -Force }
 
-          $dll = Get-ChildItem (Join-Path $ws 'dl\dll') -Recurse -Filter 'SoftTargetLE.dll' | Select-Object -First 1
-          if (-not $dll) { throw 'Nao encontrei a SoftTargetLE.dll.' }
-          Copy-Item $dll.FullName $plug
+          function Build-Pkg($folder, $variant, $withMcm, $readme) {
+            $pkg = Join-Path $ws $folder
+            $plug = Join-Path $pkg 'Data\SKSE\Plugins'
+            New-Item -ItemType Directory -Force $plug | Out-Null
 
-          foreach ($n in 'SoftTargetNative.pex', 'SoftTargetMCM.pex') {
-            $f = Get-ChildItem (Join-Path $ws 'dl\pex') -Recurse -Filter $n | Select-Object -First 1
-            if (-not $f) { throw "Nao encontrei $n." }
-            Copy-Item $f.FullName $scr
+            # Tudo o que estiver em dist\Data entra com as mesmas pastas. O pacote KHA-OS nao leva o SoftTarget.esp (so serve ao MCM).
+            if (Test-Path $dist) {
+              foreach ($item in (Get-ChildItem $dist)) {
+                if (-not $withMcm -and $item.Name -ieq 'SoftTarget.esp') { continue }
+                Copy-Item $item.FullName (Join-Path $pkg 'Data') -Recurse -Force
+              }
+            }
+
+            $dll = Get-ChildItem (Join-Path $ws "dl\dll\variants\$variant") -Recurse -Filter 'SoftTargetLE.dll' | Select-Object -First 1
+            if (-not $dll) { throw "Nao encontrei a SoftTargetLE.dll ($variant)." }
+            Copy-Item $dll.FullName $plug
+
+            if ($withMcm) {
+              $scr = Join-Path $pkg 'Data\Scripts'
+              $src = Join-Path $pkg 'Data\Scripts\Source'
+              New-Item -ItemType Directory -Force $scr, $src | Out-Null
+              foreach ($n in 'SoftTargetNative.pex', 'SoftTargetMCM.pex') {
+                $f = Get-ChildItem (Join-Path $ws 'dl\pex') -Recurse -Filter $n | Select-Object -First 1
+                if (-not $f) { throw "Nao encontrei $n." }
+                Copy-Item $f.FullName $scr
+              }
+              Copy-Item (Join-Path $ws 'papyrus\src\*.psc') $src
+            }
+            Set-Content -Path (Join-Path $pkg 'LEIA-ME.txt') -Value $readme
+            Write-Host "=== $folder ==="
+            Get-ChildItem $pkg -Recurse -File | ForEach-Object { $_.FullName.Replace($pkg, '') + '  ' + $_.Length }
           }
-          Copy-Item (Join-Path $ws 'papyrus\src\*.psc') $src
 
-          $txt = @(
-            'SoftTarget LE - pacote de instalacao (Skyrim LE 1.9.32 + SKSE 1.7.3 + SkyUI).',
+          $common = @(
             'Instalar com o MO2 (Install mod a partir deste zip) e substituir ficheiros.',
-            'Depois do primeiro arranque confirme no log (Documentos\My Games\Skyrim\SKSE\SoftTargetLE.log) que a primeira linha traz a versao nova.',
+            'Depois do primeiro arranque confirme no log (Documentos\My Games\Skyrim\SKSE\SoftTargetLE.log) que a primeira linha traz a versao nova e o pacote certo.',
+            'Use SO UM dos dois pacotes (KHA-OS ou MCM), nao os dois ao mesmo tempo.',
             'O SoftTargetEnv.esp e o SoftTarget_BDI.json vem do pacote anterior (ou coloque-os em dist\Data neste repositorio para entrarem aqui).'
           )
-          Set-Content -Path (Join-Path $pkg 'LEIA-ME.txt') -Value $txt
-          Get-ChildItem $pkg -Recurse -File | ForEach-Object { $_.FullName.Replace($pkg, '') + '  ' + $_.Length }
+          Build-Pkg 'pkg_khaos' 'kha' $false (@('SoftTarget LE - pacote com menu KHA-OS (Skyrim LE 1.9.32 + SKSE 1.7.3 + KHA-OS). Sem Papyrus, sem MCM, sem SkyUI.') + $common)
+          Build-Pkg 'pkg_mcm' 'mcm' $true (@('SoftTarget LE - pacote com menu MCM (Skyrim LE 1.9.32 + SKSE 1.7.3 + SkyUI).') + $common)
 
-      - name: Guardar o pacote
+      - name: Guardar o pacote KHA-OS
         uses: actions/upload-artifact@v4
         with:
-          name: SoftTargetLE-instalacao
-          path: pkg
+          name: SoftTargetLE-KHAOS-instalacao
+          path: pkg_khaos
+          if-no-files-found: error
+
+      - name: Guardar o pacote MCM
+        uses: actions/upload-artifact@v4
+        with:
+          name: SoftTargetLE-MCM-instalacao
+          path: pkg_mcm
           if-no-files-found: error
