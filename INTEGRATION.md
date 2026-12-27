@@ -1,5 +1,11 @@
 # Plano de integração
 
+## Assets MCO LE recebidos
+
+O MCO LE 1.6.0.6 e o cache Nemesis foram examinados. Foram preparados localmente 197 HKX de 32 bits e uma patch `dblu` com os nós do MCO e os cinco nós do patch TDM de cavalo. A comparação com o cache LE confirmou os 37 nós originais examinados, sem nós em falta. Há 28 nós novos em `1hm_behavior`.
+
+O resultado está em preparação. Consultar [a preparação do behavior](BEHAVIOR-STAGING.md). Ainda falta gerar e testar o behavior no Nemesis, adaptar Horsepower A e portar os controlos Vanilla Plus para LE. O ESP original do MCO permanece como dependência temporária.
+
 ## Estado 0.3.0-dev
 
 O menu usa a página Nordic do KHA-OS 6.1. O movimento e a câmara do COEUS foram adaptados como módulo experimental da mesma DLL. A instalação dos ganchos depende de `[CoeusIntegration] Enabled=1` no INI e requer reinício do jogo para alterar.
