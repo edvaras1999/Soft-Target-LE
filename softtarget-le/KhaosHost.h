@@ -97,11 +97,6 @@ namespace KhaosHost
 	{
 		const char * p = IniPathBuf();
 		if(!p[0]) return def;
-		if(strcmp(key, "ProfileSelect") == 0)
-		{
-			if(GetPrivateProfileIntA(sec, "ProfileAuto", 1, p) != 0) return 0;
-			return GetPrivateProfileIntA(sec, "ProfileMode", 1, p) == 1 ? 2 : 1;
-		}
 		return (int)GetPrivateProfileIntA(sec, key, def, p);
 	}
 
@@ -120,13 +115,6 @@ namespace KhaosHost
 	{
 		const char * p = IniPathBuf();
 		if(!p[0]) return;
-		if(strcmp(key, "ProfileSelect") == 0)
-		{
-			WritePrivateProfileStringA(sec, "ProfileAuto", val == 0 ? "1" : "0", p);
-			if(val == 0) WritePrivateProfileStringA(sec, "ProfileMode", "1", p);
-			else WritePrivateProfileStringA(sec, "ProfileMode", val == 2 ? "1" : "0", p);
-			return;
-		}
 		char buf[32] = { 0 };
 		sprintf_s(buf, "%d", val);
 		WritePrivateProfileStringA(sec, key, buf, p);
@@ -235,7 +223,8 @@ namespace KhaosHost
 		kFloat  = 1,
 		kInt    = 2,
 		kChoice = 3,
-		kAction = 4
+		kAction = 4,
+		kBind   = 5
 	};
 
 	enum ActionId : int
@@ -284,14 +273,6 @@ namespace KhaosHost
 		return c;
 	}
 
-	inline const char * const * ChoicesProfileMode()
-	{
-		static const char * cEn[] = { "Automatic (reads Coeus.ini)", "Normal (game movement)", "FreeCam / Coeus" };
-		static const char * cPt[] = { "Automatico (le o Coeus.ini)", "Normal (movimento do jogo)", "FreeCam / Coeus" };
-		static const char * cEs[] = { "Automatico (lee Coeus.ini)", "Normal (movimiento del juego)", "FreeCam / Coeus" };
-		const int l = Lang();
-		return l == 1 ? cPt : (l == 2 ? cEs : cEn);
-	}
 
 	inline const char * const * ChoicesViewMode()
 	{
@@ -359,7 +340,7 @@ namespace KhaosHost
 			case 4: return Tr("World", "Mundo", "Mundo");
 			case 5: return "HUD";
 			case 6: return Tr("Debug", "Estado", "Estado");
-			case 7: return Tr("Mods", "Mods", "Mods");
+			case 7: return Tr("Controls", "Controlos", "Controles");
 		}
 		return "";
 	}
@@ -375,10 +356,9 @@ namespace KhaosHost
 
 		list.push_back({ 0, kChoice, Tr("Language", "Idioma", "Idioma"), "SoftTarget", "Language", 0, 2, 1, 0, nullptr, ChoicesLanguage(), 3, kActNone });
 		list.push_back({ 0, kToggle, Tr("Mod enabled", "Mod ativo", "Mod activo"), "SoftTarget", "Enabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 0, kChoice, Tr("Profile", "Perfil", "Perfil"), "SoftTarget", "ProfileSelect", 0, 2, 1, 0, nullptr, ChoicesProfileMode(), 3, kActNone });
+		list.push_back({ 0, kToggle, Tr("FreeCam", "FreeCam", "FreeCam"), "SoftTarget", "FreeCamEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 0, kToggle, Tr("SoftTarget (auto turn on attack)", "SoftTarget (giro ao atacar)", "SoftTarget (giro al atacar)"), "SoftTarget", "SoftTargetEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 0, kToggle, Tr("Lock-on enabled", "Lock-on ativo", "Lock-on activo"), "SoftTarget", "LockEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 0, kInt, Tr("Lock key (scan code)", "Tecla do lock (codigo)", "Tecla del lock (codigo)"), "SoftTarget", "LockKey", 1, 300, 1, 33, "%d", nullptr, 0, kActNone });
 		list.push_back({ 0, kToggle, Tr("Hostile targets only", "So inimigos", "Solo enemigos"), "SoftTarget", "LockHostileOnly", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 0, kToggle, Tr("Ignore essentials / followers", "Ignorar essenciais / seguidores", "Ignorar esenciales / seguidores"), "SoftTarget", "LockIgnoreEssential", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 0, kToggle, Tr("Lock while mounted", "Lock a cavalo", "Lock a caballo"), "SoftTarget", "LockMounted", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
@@ -450,7 +430,7 @@ namespace KhaosHost
 			MenuItem & it = list[i];
 			if(it.tab == 0)
 			{
-				if(strcmp(it.key, "ProfileSelect") == 0) it.tab = 2;
+				if(strcmp(it.key, "FreeCamEnabled") == 0) it.tab = 2;
 				else if(strcmp(it.key, "SoftTargetEnabled") == 0 || strncmp(it.key, "Lock", 4) == 0) it.tab = 1;
 			}
 			else if(it.tab == 2) it.tab = 3;
@@ -458,11 +438,11 @@ namespace KhaosHost
 			else if(it.tab == 4) it.tab = 5;
 			else if(it.tab == 5) it.tab = 6;
 		}
-		list.push_back({ 2, kToggle, Tr("Automatic camera profile", "Perfil automatico", "Perfil automatico"), "SoftTarget", "ProfileAuto", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 1, kToggle, Tr("Turn toward target on attack", "Girar ao atacar", "Girar al atacar"), "SoftTarget", "TapAssist", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 1, kInt, Tr("Hold assist mode", "Assistencia ao segurar", "Asistencia al mantener"), "SoftTarget", "HoldFaceButton", 0, 3, 1, 3, "%d", nullptr, 0, kActNone });
-		list.push_back({ 7, kToggle, Tr("MCO: ignore extra bindings", "MCO: ignorar teclas extra", "MCO: ignorar teclas extra"), "SoftTarget", "McoPassThrough", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 7, kToggle, Tr("Embedded Coeus (restart)", "Coeus integrado (reiniciar)", "Coeus integrado (reiniciar)"), "CoeusIntegration", "Enabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 2, kToggle, Tr("Directional movement", "Movimento direcional", "Movimiento direccional"), "SoftTarget", "MoveRemap", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 7, kBind, Tr("Lock key", "Tecla do lock", "Tecla del lock"), "SoftTarget", "LockKey", 0, 260, 1, 33, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 7, kBind, Tr("Switch target key", "Tecla de trocar alvo", "Tecla de cambiar objetivo"), "SoftTarget", "LockSwitchKey", 0, 260, 1, 258, nullptr, nullptr, 0, kActNone });
 		return list;
 	}
 
@@ -486,6 +466,8 @@ namespace KhaosHost
 		bool  draggingMove;
 		bool  draggingResize;
 		int   activeSliderIdx; // index into Items(), or -1
+		int   captureItem;
+		SHORT captureDown[256];
 		int   dragDX, dragDY;
 		int   resizeStartW, resizeStartH, resizeStartX, resizeStartY;
 		int   mouseX, mouseY;
@@ -505,7 +487,7 @@ namespace KhaosHost
 			tab(0), selected(0), scroll(0),
 			panelX(0), panelY(0), panelW(700), panelH(500),
 			positioned(false), draggingMove(false), draggingResize(false),
-			activeSliderIdx(-1), dragDX(0), dragDY(0),
+			activeSliderIdx(-1), captureItem(-1), dragDX(0), dragDY(0),
 			resizeStartW(700), resizeStartH(500), resizeStartX(0), resizeStartY(0),
 			mouseX(640), mouseY(360), screenW(1280), screenH(720),
 			savedFlash(false), statusUntil(0), polledLmb(false),
@@ -535,6 +517,7 @@ namespace KhaosHost
 		st.draggingMove = false;
 		st.draggingResize = false;
 		st.activeSliderIdx = -1;
+		st.captureItem = -1;
 		st.savedFlash = false;
 		if(next)
 		{
@@ -550,6 +533,7 @@ namespace KhaosHost
 		st.draggingMove = false;
 		st.draggingResize = false;
 		st.activeSliderIdx = -1;
+		st.captureItem = -1;
 		InterlockedExchange(&OpenFlag(), 0);
 	}
 
@@ -615,8 +599,58 @@ namespace KhaosHost
 		NotifyChanged();
 	}
 
+	inline void BeginBindCapture(const MenuItem & it)
+	{
+		MenuState & st = St();
+		st.captureItem = (int)(&it - Items().data());
+		for(int vk = 0; vk < 256; ++vk) st.captureDown[vk] = GetAsyncKeyState(vk) & 0x8000;
+		SetStatus(Tr("Press a key or mouse button. Esc cancels.", "Prima uma tecla ou botao. Esc cancela.", "Pulse una tecla. Esc cancela."));
+	}
+
+	inline int BindCodeFromVk(UINT vk)
+	{
+		switch(vk)
+		{
+			case VK_LBUTTON: return 256;
+			case VK_RBUTTON: return 257;
+			case VK_MBUTTON: return 258;
+			case VK_XBUTTON1: return 259;
+			case VK_XBUTTON2: return 260;
+		}
+		const UINT scan = MapVirtualKeyA(vk, MAPVK_VK_TO_VSC_EX);
+		if(!scan) return -1;
+		return (int)((scan & 0xFF) | ((scan & 0xFF00) == 0xE000 ? 0x80 : 0));
+	}
+
+	inline bool PollBindCapture()
+	{
+		MenuState & st = St();
+		if(st.captureItem < 0) return false;
+		DWORD pid = 0;
+		GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+		if(pid != GetCurrentProcessId()) { st.captureItem = -1; return true; }
+		for(UINT vk = 1; vk < 255; ++vk)
+		{
+			const SHORT down = GetAsyncKeyState((int)vk) & 0x8000;
+			const bool edge = down && !st.captureDown[vk];
+			st.captureDown[vk] = down;
+			if(!edge) continue;
+			if(vk == VK_ESCAPE) { st.captureItem = -1; SetStatus("Capture cancelled"); return true; }
+			const int code = vk == VK_BACK ? 0 : BindCodeFromVk(vk);
+			if(code < 0) continue;
+			const MenuItem & it = Items()[st.captureItem];
+			WriteIniI(it.sec, it.key, code);
+			st.captureItem = -1;
+			NotifyChanged();
+			SetStatus(Tr("Binding saved", "Controlo guardado", "Control guardado"));
+			return true;
+		}
+		return true;
+	}
+
 	inline void StepItem(const MenuItem & it, int dir)
 	{
+		if(it.kind == kBind) { BeginBindCapture(it); return; }
 		if(it.kind == kAction)
 		{
 			WriteValue(it, 0.0f);
@@ -643,7 +677,18 @@ namespace KhaosHost
 
 	inline void FormatValue(const MenuItem & it, char * out, size_t outSz)
 	{
-		if(it.kind == kToggle)
+		if(it.kind == kBind)
+		{
+			if(St().captureItem >= 0 && &it == &Items()[St().captureItem]) { sprintf_s(out, outSz, "%s", Tr("Press key...", "Prima uma tecla...", "Pulse una tecla...")); return; }
+			const int code = ReadIniI(it.sec, it.key, (int)it.defV);
+			if(code == 0) { sprintf_s(out, outSz, "--"); return; }
+			if(code >= 256 && code <= 260) { sprintf_s(out, outSz, "Mouse %d", code - 255); return; }
+			char name[64] = {};
+			const LONG param = ((code & 0x7F) << 16) | ((code & 0x80) ? (1 << 24) : 0);
+			if(GetKeyNameTextA(param, name, sizeof(name))) sprintf_s(out, outSz, "%s", name);
+			else sprintf_s(out, outSz, "%d", code);
+		}
+		else if(it.kind == kToggle)
 		{
 			const int v = ReadIniI(it.sec, it.key, (int)it.defV);
 			sprintf_s(out, outSz, "%s", v ? "ON" : "OFF");
@@ -1139,6 +1184,7 @@ namespace KhaosHost
 	inline void PollInputs(void * hwnd, int width, int height)
 	{
 		MenuState & st = St();
+		if(PollBindCapture()) return;
 		// Atualiza posicao real do rato mesmo se KHA-OS nao encaminhar WM_MOUSEMOVE
 		if(hwnd)
 		{
@@ -1412,6 +1458,8 @@ namespace KhaosHost
 	{
 		if(!IsMenuOpen()) return false;
 		MenuState & st = St();
+		if(st.captureItem >= 0 && ((msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) ||
+			(msg >= WM_KEYFIRST && msg <= WM_KEYLAST))) return true;
 
 		// Rato
 		if(msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST)

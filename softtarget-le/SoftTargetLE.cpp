@@ -31,7 +31,7 @@
 #include "Engine.h"
 #include "KhaosHost.h"
 extern "C" bool __cdecl DU_StartCoeus();
-extern "C" bool __cdecl DU_CoeusProfileEnabled();
+
 namespace NordicSettings { void Flush(); void Refresh(); }
 
 #include <shlobj.h>
@@ -72,7 +72,7 @@ namespace
 	// ------------------------------------------------------------------ afinacoes (.ini)
 	struct Config
 	{
-		int mcoPassThrough;
+		
 		int		enabled;		// 1 = ligado
 		int		logOnly;		// 1 = so escreve no log, nao vira o personagem
 		int		verbose;		// 1 = log detalhado
@@ -105,7 +105,6 @@ namespace
 		float	verticalLimitDeg;// inclinacao maxima, em graus
 		int		language;		// idioma do menu: 0 = ingles, 1 = portugues
 		int		softTarget;		// v0.27.1: 0 = sem giro automatico (SoftTarget); o lock-on continua
-		int		profileAuto;	// v0.27.0: 1 = perfil automatico (arma na mao = FreeCam/Coeus, senao normal)
 		int		dmkMode;		// v0.27.0: 0 desligado, 1 ligado, 2 so em combate (variaveis DMK)
 		int		ktMode;			// v0.27.0: 0 desligado, 1 ligado, 2 so em combate com lock/SoftTarget (mascara Keytrace)
 		int		hookCond;		// v0.31.4 (diagnostico): 1 = desvio na tabela de condicoes (HasMagicEffect)
@@ -117,7 +116,7 @@ namespace
 		int		railSmoothMs;	// v0.32.0: suavizacao (ms) da inclinacao do trilho
 		int		wallLeanMs;		// v0.32.0: o Wall Lean so e publicado depois de estares parado junto a parede este tempo (ms)
 		int		diagSink;		// v0.31.5 (diagnostico): 1 = regista o receptor de input; 0 = nao regista
-		int		profileMode;	// 0 = normal (sem TDM, ou Coeus com EnableUnsheathed=0), 1 = TDM (movimento direcional)
+		int		freeCamEnabled; // 0 = vanilla movement, 1 = FreeCam
 		int		lockOnSwitchKey;// tecla para trocar de alvo no lock-on (0 = a que a LockOn.dll indica)
 		int		allowReanimated;// 1 = aceita inimigos reanimados / sem estado de vida normal
 		// ---- lock-on proprio
@@ -280,7 +279,6 @@ namespace
 	struct Opt { const char * key; char type; void * ptr; float def; };
 	Opt g_opts[] =
 	{
-		{ "McoPassThrough", 'i', &g_cfg.mcoPassThrough, 1.0f },
 		{ "Enabled",				'i', &g_cfg.enabled,			1.0f },
 		{ "LogOnly",				'i', &g_cfg.logOnly,			0.0f },
 		{ "Verbose",				'i', &g_cfg.verbose,			0.0f },
@@ -313,8 +311,7 @@ namespace
 		{ "VerticalLimitDegrees",	'f', &g_cfg.verticalLimitDeg,	45.0f },
 		{ "Language",				'i', &g_cfg.language,			0.0f },
 		{ "SoftTargetEnabled",		'i', &g_cfg.softTarget,		1.0f },
-		{ "ProfileAuto",			'i', &g_cfg.profileAuto,		1.0f },
-		{ "ProfileMode",			'i', &g_cfg.profileMode,		1.0f },
+		{ "FreeCamEnabled",			'i', &g_cfg.freeCamEnabled,		1.0f },
 		{ "LockOnSwitchKey",		'i', &g_cfg.lockOnSwitchKey,	0.0f },
 		{ "AllowReanimated",		'i', &g_cfg.allowReanimated,	1.0f },
 		{ "LockEnabled",			'i', &g_cfg.lockEnabled,		1.0f },
@@ -569,7 +566,6 @@ namespace
 		if(g_cfg.dmkMode > 2) g_cfg.dmkMode = 2;
 		if(g_cfg.ktMode < 0) g_cfg.ktMode = 0;
 		if(g_cfg.ktMode > 2) g_cfg.ktMode = 2;
-		g_cfg.profileAuto = g_cfg.profileAuto ? 1 : 0;
 		g_cfg.dmkCompat = g_cfg.dmkMode > 0 ? 1 : 0;
 		g_cfg.dmkKeytrace = g_cfg.ktMode > 0 ? 1 : 0;
 		g_cfg.keytraceCombatOnly = g_cfg.ktMode == 2 ? 1 : 0;
@@ -872,84 +868,10 @@ namespace
 		return g_lockKeyState;
 	}
 
-	// Perfil escolhido no menu: true = TDM (movimento direcional do Coeus com armas na mao).
-	volatile LONG g_drawnCache = 0;		// v0.27.1: estado automatico (Coeus: movimento direcional ativo; sem Coeus: arma na mao), atualizado no ciclo principal
-    volatile LONG g_embeddedCoeus = 0;
-	// v0.27.2: o Coeus_IsDirectionalMovementActive nao reflete o Coeus.ini (LMEnabled / EnableUnsheathed), por isso le-se o proprio ini (a cada ~1 s).
-	struct CoeusCfg { int lm, forceOff, sheathed, unsheathed; };
-	CoeusCfg g_coeusCfg = { 1, 0, 1, 1 };
-	DWORD g_coeusCfgTick = 0;
-	char g_coeusIni[MAX_PATH] = { 0 };
-	FILETIME g_coeusIniStamp = { 0, 0 };
-	bool g_coeusIniRead = false;
-	void RefreshCoeusCfg()
-	{
-		const DWORD now = GetTickCount();
-		if(g_coeusCfgTick && (DWORD)(now - g_coeusCfgTick) < 1000) return;
-		g_coeusCfgTick = now ? now : 1;
-		// v0.28.0: so volta a ler o ini se o ficheiro mudou (uma verificacao de data por segundo em vez de 4 leituras)
-		if(g_coeusIni[0] && g_coeusIniRead)
-		{
-			WIN32_FILE_ATTRIBUTE_DATA d;
-			if(GetFileAttributesExA(g_coeusIni, GetFileExInfoStandard, &d) && CompareFileTime(&d.ftLastWriteTime, &g_coeusIniStamp) == 0) return;
-		}
-		if(!g_coeusIni[0])
-		{
-			HMODULE h = GetModuleHandleA("Coeus.dll");
-			char dll[MAX_PATH]; dll[0] = 0;
-			if(h && GetModuleFileNameA(h, dll, MAX_PATH))
-			{
-				char * dot = strrchr(dll, '.');
-				if(dot) { strcpy_s(dot, (size_t)(dll + MAX_PATH - dot), ".ini"); _snprintf_s(g_coeusIni, sizeof(g_coeusIni), _TRUNCATE, "%s", dll); }
-			}
-			if(!g_coeusIni[0] || GetFileAttributesA(g_coeusIni) == INVALID_FILE_ATTRIBUTES)
-				_snprintf_s(g_coeusIni, sizeof(g_coeusIni), _TRUNCATE, "Data\\SKSE\\Plugins\\Coeus.ini");
-			_MESSAGE("external: Coeus ini = %s", g_coeusIni);
-		}
-		g_coeusCfg.lm = (int)GetPrivateProfileIntA("General", "LMEnabled", 1, g_coeusIni);
-		g_coeusCfg.forceOff = (int)GetPrivateProfileIntA("General", "ForceDisableLM", 0, g_coeusIni);
-		g_coeusCfg.sheathed = (int)GetPrivateProfileIntA("ThirdPerson", "EnableSheathed", 1, g_coeusIni);
-		g_coeusCfg.unsheathed = (int)GetPrivateProfileIntA("ThirdPerson", "EnableUnsheathed", 1, g_coeusIni);
-		{
-			static int s_pl = -1, s_pf = -1, s_ps = -1, s_pu = -1;
-			if(s_pl != g_coeusCfg.lm || s_pf != g_coeusCfg.forceOff || s_ps != g_coeusCfg.sheathed || s_pu != g_coeusCfg.unsheathed)
-			{
-				s_pl = g_coeusCfg.lm; s_pf = g_coeusCfg.forceOff; s_ps = g_coeusCfg.sheathed; s_pu = g_coeusCfg.unsheathed;
-				_MESSAGE("external: Coeus.ini read: LMEnabled=%d ForceDisableLM=%d EnableSheathed=%d EnableUnsheathed=%d (the HOME menu of Coeus only writes the ini after 'Save Coeus settings')", s_pl, s_pf, s_ps, s_pu);
-			}
-		}
-		{
-			WIN32_FILE_ATTRIBUTE_DATA d;
-			if(GetFileAttributesExA(g_coeusIni, GetFileExInfoStandard, &d)) { g_coeusIniStamp = d.ftLastWriteTime; g_coeusIniRead = true; }
-			else g_coeusIniRead = false;
-		}
-	}
-	bool AutoCoeusNow()
-	{
-        if(g_embeddedCoeus)
-        {
-            return DU_CoeusProfileEnabled();
-        }
-		// sem Coeus.dll = perfil Normal. Com Coeus: so e FreeCam se o Coeus esta ligado no ini e ativo para o estado atual (arma na mao / guardada).
-		if(!g_coeusDirActive && !g_coeusExternal) return false;
-		RefreshCoeusCfg();
-		if(g_coeusDirActive)
-		{
-			// v0.28.1: o interruptor geral do Coeus e lido AO VIVO (o menu HOME muda a memoria do Coeus, nao o ini)
-			bool on = true;
-			__try { on = g_coeusDirActive() ? true : false; } __except(EXCEPTION_EXECUTE_HANDLER) { on = true; }
-			static int s_lastOn = -1;
-			if(s_lastOn != (on ? 1 : 0)) { s_lastOn = on ? 1 : 0; _MESSAGE("external: Coeus directional movement is now %s (live)", on ? "ON" : "OFF"); }
-			if(!on) return false;
-		}
-		else if(!g_coeusCfg.lm || g_coeusCfg.forceOff) return false;
-		bool dr = false;
-		__try { PlayerCharacter * p = Engine::Player(); dr = p && p->actorState.IsWeaponDrawn(); } __except(EXCEPTION_EXECUTE_HANDLER) { dr = false; }
-		return dr ? (g_coeusCfg.unsheathed != 0) : (g_coeusCfg.sheathed != 0);
-	}
-	bool InCoeusProfile() { return g_cfg.profileAuto ? (g_drawnCache != 0) : (g_cfg.profileMode == 1); }
+	volatile LONG g_embeddedCoeus = 0;
+bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 
-	// ------------------------------------------------------------------ funcoes nativas (menu)
+// ------------------------------------------------------------------ funcoes nativas (menu)
 	const Opt * FindOpt(const char * key)
 	{
 		if(!key) return NULL;
@@ -1093,7 +1015,7 @@ namespace
 	{
 		switch(what)
 		{
-			case 0: return (g_cfg.profileAuto ? AutoCoeusNow() : (g_cfg.profileMode == 1)) ? 2 : 1;		// v0.27.1: ao vivo (com o menu aberto o ciclo principal pode estar parado)
+			case 0: return g_cfg.freeCamEnabled ? 2 : 1;		// v0.27.1: ao vivo (com o menu aberto o ciclo principal pode estar parado)
 			case 1: return g_sloIsLockOn ? 1 : 0;
 			case 2: return (g_coeusExternal || g_coeusDirActive) ? 1 : 0;
 			case 3: return (g_lockActive || g_lockOwn) ? 1 : 0;
@@ -3347,9 +3269,10 @@ namespace
 	void EnvResolveMod()
 	{
 		DataHandler * dh = DataHandler::GetSingleton();
-		const ModInfo * mi = dh ? dh->LookupModByName("SoftTargetEnv.esp") : NULL;
-		if(mi && mi->modIndex != 0xFF && mi->modIndex < 0xFE) { g_envModIdx = mi->modIndex; _MESSAGE("env: SoftTargetEnv.esp found at load index %02X", (unsigned)mi->modIndex); }
-		else { g_envModIdx = -1; _MESSAGE("env: SoftTargetEnv.esp is not loaded (the environment globals are not written; install it for the RaySense-style packs)"); }
+		const ModInfo * mi = dh ? dh->LookupModByName("DragonbornUnleashedEnv.esp") : NULL;
+		if(!mi && dh) mi = dh->LookupModByName("SoftTargetEnv.esp");
+		if(mi && mi->modIndex != 0xFF && mi->modIndex < 0xFE) { g_envModIdx = mi->modIndex; _MESSAGE("env: globals found at load index %02X", (unsigned)mi->modIndex); }
+		else { g_envModIdx = -1; _MESSAGE("env: DragonbornUnleashedEnv.esp is not loaded"); }
 	}
 
 	void EnvZero();
@@ -6280,13 +6203,13 @@ namespace
 			PlayerCharacter * player = Engine::Player();
 			if(!player) { phase = 0; continue; }
 
-			g_drawnCache = AutoCoeusNow() ? 1 : 0;
+			
 			const bool coeusProfile = InCoeusProfile();
 			if((int)coeusProfile != lastProfile)
 			{
 				lastProfile = (int)coeusProfile;
-				_MESSAGE("profile: %s [%s] (ProfileAuto=%d ProfileMode=%d)", coeusProfile ? "FreeCam / Coeus (directional movement)" : "normal (no directional movement)",
-						 g_cfg.profileAuto ? "automatic: Coeus.ini + weapon state" : "manual: ProfileMode", g_cfg.profileAuto, g_cfg.profileMode);
+				_MESSAGE("profile: %s (FreeCamEnabled=%d)", coeusProfile ? "FreeCam / Coeus (directional movement)" : "normal (no directional movement)",
+						 g_cfg.freeCamEnabled);
 			}
 
 			// Correr (Shift + andar) = fugir: a sessao acaba e o corpo volta a ser do jogador / do Coeus.
@@ -7058,7 +6981,7 @@ namespace
 			__try { if(g_coeusDirActive) cdir = g_coeusDirActive() ? 1 : 0; } __except(EXCEPTION_EXECUTE_HANDLER) { }
 			_MESSAGE("probe-move: coeusDirectional=%d yieldRequested=%d ownLock=%d keys F%d B%d L%d R%d shift=%d | body-to-target %.1f deg | profile=%d CoeusYield=%d",
 					 cdir, (int)g_yieldNow, (int)g_lockOwn, (int)g_kFwd, (int)g_kBack, (int)g_kLeft, (int)g_kRight, (int)g_shiftHeld,
-					 WrapPi(g_targetYaw - rot.z) * 180.0f / kPi, g_cfg.profileMode, g_cfg.coeusYield);
+					 WrapPi(g_targetYaw - rot.z) * 180.0f / kPi, g_cfg.freeCamEnabled, g_cfg.coeusYield);
 			_MESSAGE("probe-hold: fast=%d ticks %ld, body had to be put back on the target %ld times (high = Coeus keeps turning it)", (int)g_fastHold, g_holdTicks, g_holdFixes);
 			_MESSAGE("probe-input: remap=%d found=%d region %d offset 0x%X | writes %ld, game left our value %ld of %ld checks (low = the game/Coeus rewrite the vector)",
 					 g_cfg.moveRemap, (int)g_mvFound, g_mvRegion, g_mvWord * 4, g_mvWrites, g_mvKept, g_mvSeen);
@@ -7241,12 +7164,12 @@ namespace
 					}
 
 					// Botoes extra: toque (ataque carregado, etc.) e segurar (bloqueio de armas duplas, etc.).
-					if(!g_cfg.mcoPassThrough && pressedNow && g_cfg.tapAssist && InList(g_tapKeys, g_numTapKeys, code))
+					if(pressedNow && g_cfg.tapAssist && InList(g_tapKeys, g_numTapKeys, code))
 					{
 						g_lastAttackTick = GetTickCount();
 						AcquireAndTurn(g_cfg.holdMs, true);
 					}
-					if(!g_cfg.mcoPassThrough && InList(g_holdKeys, g_numHoldKeys, code))
+					if(InList(g_holdKeys, g_numHoldKeys, code))
 					{
 						g_holdExtra = held;
 						if(held) { g_lastHoldEvent = GetTickCount(); holdBtnSeen = true; extraHeldNow = true; }
@@ -7325,7 +7248,7 @@ namespace
 #endif
 				LoadConfig();
 				NordicSettings::Refresh();
-				if(GetPrivateProfileIntA("CoeusIntegration", "Enabled", 1, g_iniPath))
+				
 				{
 					const bool ok = DU_StartCoeus();
                         InterlockedExchange(&g_embeddedCoeus, ok ? 1 : 0);

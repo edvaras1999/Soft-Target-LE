@@ -868,7 +868,7 @@ static const char* kIniPath = "Data\\SKSE\\Plugins\\Coeus.ini";
 
 static bool     gLMEnabled = true;          // hard master on/off
 static bool     gForceDisableLM = false;    // hard manual off from ini
-static bool     gAlwaysForward = true;
+static bool     gAlwaysForward = false; // Preserve directional input in the embedded module.
 static bool     gDecoupleCam = true;
 static bool     gEnableYaw = true;
 static bool     gVerbose = false;
