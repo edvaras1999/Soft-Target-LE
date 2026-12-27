@@ -443,6 +443,11 @@ namespace KhaosHost
 		list.push_back({ 2, kToggle, Tr("Directional movement", "Movimento direcional", "Movimiento direccional"), "SoftTarget", "MoveRemap", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 7, kBind, Tr("Lock key", "Tecla do lock", "Tecla del lock"), "SoftTarget", "LockKey", 0, 260, 1, 33, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 7, kBind, Tr("Switch target key", "Tecla de trocar alvo", "Tecla de cambiar objetivo"), "SoftTarget", "LockSwitchKey", 0, 260, 1, 258, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 7, kBind, Tr("Free look key", "Tecla de olhar livre", "Tecla de mirada libre"), "SoftTarget", "LockFreeLookKey", 0, 255, 1, 42, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 7, kBind, Tr("Movement learning key (Shift + key)", "Aprender movimento (Shift + tecla)", "Aprender movimiento (Shift + tecla)"), "SoftTarget", "MoveLearnKey", 0, 255, 1, 68, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 7, kBind, Tr("Aim adjustment up", "Ajustar mira para cima", "Ajustar mira arriba"), "SoftTarget", "AimAdjustUpKey", 0, 255, 1, 201, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 7, kBind, Tr("Aim adjustment down", "Ajustar mira para baixo", "Ajustar mira abajo"), "SoftTarget", "AimAdjustDownKey", 0, 255, 1, 209, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 7, kBind, Tr("Switch camera shoulder", "Trocar ombro da camera", "Cambiar hombro de camara"), "SoftTarget", "BowShoulderSwapKey", 0, 255, 1, 18, nullptr, nullptr, 0, kActNone });
 		return list;
 	}
 
@@ -636,9 +641,10 @@ namespace KhaosHost
 			st.captureDown[vk] = down;
 			if(!edge) continue;
 			if(vk == VK_ESCAPE) { st.captureItem = -1; SetStatus("Capture cancelled"); return true; }
+			const MenuItem & it = Items()[st.captureItem];
+			if(vk <= VK_XBUTTON2 && vk != VK_BACK && strcmp(it.key, "LockKey") && strcmp(it.key, "LockSwitchKey")) continue;
 			const int code = vk == VK_BACK ? 0 : BindCodeFromVk(vk);
 			if(code < 0) continue;
-			const MenuItem & it = Items()[st.captureItem];
 			WriteIniI(it.sec, it.key, code);
 			st.captureItem = -1;
 			NotifyChanged();
