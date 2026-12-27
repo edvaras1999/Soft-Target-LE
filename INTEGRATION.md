@@ -1,5 +1,13 @@
 # Plano de integração
 
+## Estado 0.3.0-dev
+
+O menu usa a página Nordic do KHA-OS 6.1. O movimento e a câmara do COEUS foram adaptados como módulo experimental da mesma DLL. A instalação dos ganchos depende de `[CoeusIntegration] Enabled=1` no INI e requer reinício do jogo para alterar.
+
+Desativar Coeus.dll no MO2. O módulo não ativa o lock, TK Dodge nem o menu ImGui do COEUS. O log indica se os ganchos foram instalados. A integração ainda precisa de testes no Skyrim LE, sobretudo nas transições de câmara e no lock.
+
+Horsepower A/C e os controlos Vanilla Plus/MCO continuam pendentes nesta entrega. A adaptação de código SE e os assets LE precisam de validação própria.
+
 ## Base
 
 1. Confirmar a build Win32 e o carregamento do plugin LE.

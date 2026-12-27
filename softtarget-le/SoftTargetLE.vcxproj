@@ -64,7 +64,7 @@
     <ClCompile><LanguageStandard>stdcpp17</LanguageStandard><CallingConvention>Cdecl</CallingConvention>
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
-      <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)\..;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)coeus;$(SolutionDir);$(SolutionDir)\..;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_DEBUG;WIN32;_WINDOWS;_USRDLL;PLUGIN_EXAMPLE_EXPORTS;$(StMenuDef);RUNTIME;RUNTIME_VERSION=$(SeRuntimeVersion);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
@@ -83,7 +83,7 @@
     <ClCompile><LanguageStandard>stdcpp17</LanguageStandard><CallingConvention>Cdecl</CallingConvention>
       <WarningLevel>Level3</WarningLevel>
       <Optimization>MaxSpeed</Optimization>
-      <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)\..;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)coeus;$(SolutionDir);$(SolutionDir)\..;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>NDEBUG;WIN32;_WINDOWS;_USRDLL;PLUGIN_EXAMPLE_EXPORTS;$(StMenuDef);RUNTIME;RUNTIME_VERSION=$(SeRuntimeVersion);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -150,6 +150,20 @@
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="SoftTargetLE.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="coeus\Source\main.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\Source\skseglobals.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\detours\detours.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\detours\disasm.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\detours\modules.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\imgui.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\imgui_draw.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\imgui_tables.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\imgui_widgets.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\imgui_demo.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\backends\imgui_impl_win32.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\backends\imgui_impl_dx9.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

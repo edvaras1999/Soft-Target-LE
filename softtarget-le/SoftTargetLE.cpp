@@ -30,6 +30,7 @@
 #include "Log.h"
 #include "Engine.h"
 #include "KhaosHost.h"
+extern "C" bool __cdecl DU_StartCoeus();
 namespace NordicSettings { void Flush(); void Refresh(); }
 
 #include <shlobj.h>
@@ -50,7 +51,7 @@ namespace NordicSettings { void Flush(); void Refresh(); }
 #else
 #define ST_BUILD_MENU	"MCM menu"
 #endif
-#define PLUGIN_VERSION_STR	"0.2.0-dev (KHA-OS Nordic)"
+#define PLUGIN_VERSION_STR	"0.3.0-dev (Nordic and experimental Coeus)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\DragonbornUnleashed.log"
 #define PLUGIN_INI_NAME		"DragonbornUnleashed.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\DragonbornUnleashed.ini"
@@ -7316,6 +7317,11 @@ namespace
 #endif
 				LoadConfig();
 				NordicSettings::Refresh();
+				if(GetPrivateProfileIntA("CoeusIntegration", "Enabled", 1, g_iniPath))
+				{
+					const bool ok = DU_StartCoeus();
+					_MESSAGE("embedded Coeus movement/camera: %s", ok ? "installed" : "not installed");
+				}
 				ResolveExternal();
 				KtResolveMod();
 				EnvResolveMod();
@@ -7379,6 +7385,15 @@ namespace
 
 extern "C"
 {
+bool __cdecl DU_TargetOwnsRotation()
+{
+    return g_lockOwn || g_active || g_menuGate || !g_gameLive;
+}
+bool __cdecl DU_CoeusAllowed()
+{
+    return g_gameLive && g_cfg.enabled && !g_menuGate && InCoeusProfile();
+}
+
 
 #ifdef SOFTTARGET_MENU_KHAOS
 // ---- v0.32.0: API do KHA-OS v2 (o menu e desenhado por este DLL; ver KhaosHost.h)
