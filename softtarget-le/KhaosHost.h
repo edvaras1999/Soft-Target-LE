@@ -617,7 +617,7 @@ namespace KhaosHost
 			case VK_XBUTTON1: return 259;
 			case VK_XBUTTON2: return 260;
 		}
-		const UINT scan = MapVirtualKeyA(vk, MAPVK_VK_TO_VSC_EX);
+		const UINT scan = MapVirtualKeyA(vk, 4 /* MAPVK_VK_TO_VSC_EX */);
 		if(!scan) return -1;
 		return (int)((scan & 0xFF) | ((scan & 0xFF00) == 0xE000 ? 0x80 : 0));
 	}
