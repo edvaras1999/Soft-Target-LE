@@ -11,6 +11,9 @@
 #define _CRT_SECURE_NO_WARNINGS
 
 #include <Windows.h>
+#ifndef WM_MOUSEHWHEEL
+#define WM_MOUSEHWHEEL 0x020E
+#endif
 extern "C" bool __cdecl DU_TargetOwnsRotation();
 extern "C" bool __cdecl DU_CoeusAllowed();
 #include <Psapi.h>
