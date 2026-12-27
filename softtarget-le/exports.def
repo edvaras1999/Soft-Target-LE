@@ -10,3 +10,5 @@ KHAOS_ToggleMenu
 KHAOS_IsMenuOpen
 KHAOS_RenderFrame
 KHAOS_ProcessWndProc
+
+KHAOS_QuerySettingsV1

@@ -30,6 +30,7 @@
 #include "Log.h"
 #include "Engine.h"
 #include "KhaosHost.h"
+namespace NordicSettings { void Flush(); void Refresh(); }
 
 #include <shlobj.h>
 #include <math.h>
@@ -49,7 +50,7 @@
 #else
 #define ST_BUILD_MENU	"MCM menu"
 #endif
-#define PLUGIN_VERSION_STR	"0.1.0-dev (base LE, KHA-OS)"
+#define PLUGIN_VERSION_STR	"0.2.0-dev (KHA-OS Nordic)"
 #define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\DragonbornUnleashed.log"
 #define PLUGIN_INI_NAME		"DragonbornUnleashed.ini"
 #define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\DragonbornUnleashed.ini"
@@ -783,6 +784,7 @@ namespace
 	// Relê o .ini se ele mudou (verifica no maximo uma vez por segundo).
 	void MaybeReloadConfig()
 	{
+		NordicSettings::Flush();
 		const DWORD now = GetTickCount();
 		if(now - g_lastIniCheck < 1000) return;
 		g_lastIniCheck = now;
@@ -794,6 +796,7 @@ namespace
 		{
 			_MESSAGE("ini changed - reloading");
 			LoadConfig();
+			NordicSettings::Refresh();
 		}
 	}
 
@@ -7312,6 +7315,7 @@ namespace
 				KhaosHost::SetIniPath(g_iniPath);
 #endif
 				LoadConfig();
+				NordicSettings::Refresh();
 				ResolveExternal();
 				KtResolveMod();
 				EnvResolveMod();
@@ -7370,6 +7374,8 @@ namespace
 		}
 	}
 }
+
+#include "NordicSettings.h"
 
 extern "C"
 {
