@@ -71,6 +71,7 @@ namespace
 	// ------------------------------------------------------------------ afinacoes (.ini)
 	struct Config
 	{
+		int mcoPassThrough;
 		int		enabled;		// 1 = ligado
 		int		logOnly;		// 1 = so escreve no log, nao vira o personagem
 		int		verbose;		// 1 = log detalhado
@@ -273,11 +274,13 @@ namespace
 		float	beamDead;			// zona morta lateral (fracao da meia-largura)
 	};
 	Config g_cfg;
+	bool McoCombatPassThrough();
 
 	// Tabela de opcoes: usada para ler o .ini e pelas funcoes nativas do menu.
 	struct Opt { const char * key; char type; void * ptr; float def; };
 	Opt g_opts[] =
 	{
+		{ "McoPassThrough", 'i', &g_cfg.mcoPassThrough, 1.0f },
 		{ "Enabled",				'i', &g_cfg.enabled,			1.0f },
 		{ "LogOnly",				'i', &g_cfg.logOnly,			0.0f },
 		{ "Verbose",				'i', &g_cfg.verbose,			0.0f },
@@ -1703,7 +1706,7 @@ namespace
 		for(int i = 0; i < g_deferN; ++i) loc[n++] = g_defer[i];
 		g_deferN = 0;
 		InterlockedExchange(&g_deferLock, 0);
-		__try { for(int i = 0; i < n; ++i) *loc[i].a = loc[i].v; }
+		__try { if(!McoCombatPassThrough()) for(int i = 0; i < n; ++i) *loc[i].a = loc[i].v; }
 		__except(EXCEPTION_EXECUTE_HANDLER) { }
 		{
 			static LARGE_INTEGER s_last = {0}, s_freq = {0};
@@ -2198,6 +2201,16 @@ namespace
 
 	// v0.16.2: o mod so age com um jogo carregado (save ou jogo novo) e nunca mexe na camera/corpo com um menu aberto.
 	volatile LONG	g_gameLive = 0;
+	// In compatibility mode the game owns combat controls. Do not infer combat
+	// from a SoftTarget session, since that would make the mode self-latching.
+	bool McoCombatPassThrough()
+	{
+		if(!g_cfg.mcoPassThrough || !g_gameLive) return false;
+		bool combat = false;
+		__try { PlayerCharacter * p = Engine::Player(); combat = p && p->IsInCombat(); }
+		__except(EXCEPTION_EXECUTE_HANDLER) { combat = false; }
+		return combat;
+	}
 	volatile LONG	g_envFilterReset = 1;		// v0.27.1: 1 = reler o filtro de colisao do jogador (carregamento de jogo)
 	DWORD			g_perfLast = 0;
 
@@ -3006,6 +3019,7 @@ namespace
 		for(;;)
 		{
 			Sleep((g_mvLearnState || g_mvWant || g_railOn || g_guardMask) ? PerfFastMin() : 16);
+			if(McoCombatPassThrough()) { g_mvHaveLast = 0; continue; }
 			if(g_mvLearnState == 1 || g_mvLearnState == 2) { MvLearn(GetTickCount()); continue; }
 			if(g_menuGate) { g_mvHaveLast = 0; continue; }		// v0.26.5: nada de escrever o vetor de movimento com um menu aberto
 			const bool railNow = g_railOn && (DWORD)(GetTickCount() - g_railTick) <= 120;
@@ -4479,7 +4493,7 @@ namespace
 			{
 				// v0.30.0: mod desligado ou menu aberto: os sensores param e os globais voltam ao neutro
 				static bool s_idle = false;
-				if(!g_cfg.enabled || g_frozen) { if(!s_idle && g_gameLive) { s_idle = true; EnvZero(); } continue; }
+				if(!g_cfg.enabled || g_frozen || McoCombatPassThrough()) { if(!s_idle && g_gameLive) { s_idle = true; EnvZero(); } continue; }
 				s_idle = false;
 			}
 			if(g_envDead || !g_cfg.envProbe || !g_gameLive || !g_taskIface) continue;
@@ -4527,7 +4541,7 @@ namespace
 		{
 			Sleep(g_envG[kEnvJump] ? 30 : 100);		// v0.28.0: nenhuma animacao usa o salto: acorda menos
 			if(!g_gameLive || g_envDead || !g_envG[kEnvJump]) continue;
-			if(!g_cfg.enabled || g_frozen) continue;
+			if(!g_cfg.enabled || g_frozen || McoCombatPassThrough()) continue;
 			if(g_cfg.envProbe) CoverTrack(GetTickCount());
 			if(!g_cfg.envJump || !g_cfg.envProbe) { if(latched) { latched = false; EnvSet(kEnvJump, 0.0f); } continue; }
 			int st = -1;
@@ -4606,7 +4620,7 @@ namespace
 			Sleep((dmkOn || ktOn) ? 8 : 50);
 			const DWORD now = GetTickCount();
 			int dir = 0, cam = 0;
-			if(g_cfg.enabled && !g_frozen && g_gameLive && ((dmkOn && g_dmkReady && g_taskIface) || ktOn))
+			if(g_cfg.enabled && !g_frozen && g_gameLive && !McoCombatPassThrough() && ((dmkOn && g_dmkReady && g_taskIface) || ktOn))
 			{
 				DmkCompute(now, &dir, &cam, &camVal, &camTick);
 			}
@@ -4655,7 +4669,7 @@ namespace
 		for(;;)
 		{
 			Sleep(g_fastHold ? PerfFastMin() : 16);
-			if(!g_fastHold || GetTickCount() - g_fastHoldTick > 120) continue;
+			if(McoCombatPassThrough() || !g_fastHold || GetTickCount() - g_fastHoldTick > 120) continue;
 			__try
 			{
 				PlayerCharacter * player = Engine::Player();
@@ -5153,7 +5167,7 @@ namespace
 	public:
 		virtual EventResult ReceiveEvent(TESHitEvent * evn, EventDispatcher<TESHitEvent> * dispatcher)
 		{
-			if(!evn || !g_gameLive || g_cfg.lockPriority < 2 || !g_cfg.lockEnabled || !g_cfg.enabled) return kEvent_Continue;
+			if(!evn || !g_gameLive || McoCombatPassThrough() || g_cfg.lockPriority < 2 || !g_cfg.lockEnabled || !g_cfg.enabled) return kEvent_Continue;
 			__try
 			{
 				PlayerCharacter * p = Engine::Player();
@@ -6249,6 +6263,15 @@ namespace
 			lastQ = nowQ;
 			if(dt < 0.0f) dt = 0.0f;
 			if(dt > 0.1f) dt = 0.1f;
+			static bool mcoYielding = false;
+			if(McoCombatPassThrough())
+			{
+				if(!mcoYielding) { DoRepair("MCO combat pass-through"); mcoYielding = true; }
+				g_holdLeft = false; g_holdRight = false; g_holdExtra = false;
+				g_dotShow = 0; DotPump(now);
+				continue;
+			}
+			mcoYielding = false;
 			if(g_gameLive && g_cfg.enabled) FrameQueue();
 
 			// v0.16.2: mod desligado no MCM, jogo ainda a carregar ou menu aberto: nao se mexe em nada.
@@ -7107,7 +7130,7 @@ namespace
 			InputStringHolder * strings = Engine::UserEvents();
 			if(!events || !*events || !strings) return kEvent_Continue;
 			MaybeReloadConfig();
-			if(!g_cfg.enabled || !g_gameLive) return kEvent_Continue;
+			if(!g_cfg.enabled || !g_gameLive || McoCombatPassThrough()) return kEvent_Continue;
 
 			if(g_cfg.probe) ProbeTick();
 
@@ -7241,12 +7264,12 @@ namespace
 					}
 
 					// Botoes extra: toque (ataque carregado, etc.) e segurar (bloqueio de armas duplas, etc.).
-					if(pressedNow && g_cfg.tapAssist && InList(g_tapKeys, g_numTapKeys, code))
+					if(!g_cfg.mcoPassThrough && pressedNow && g_cfg.tapAssist && InList(g_tapKeys, g_numTapKeys, code))
 					{
 						g_lastAttackTick = GetTickCount();
 						AcquireAndTurn(g_cfg.holdMs, true);
 					}
-					if(InList(g_holdKeys, g_numHoldKeys, code))
+					if(!g_cfg.mcoPassThrough && InList(g_holdKeys, g_numHoldKeys, code))
 					{
 						g_holdExtra = held;
 						if(held) { g_lastHoldEvent = GetTickCount(); holdBtnSeen = true; extraHeldNow = true; }
@@ -7287,6 +7310,7 @@ namespace
 				const bool isRight = (*control == strings->rightAttack);
 				const bool isLeft  = (*control == strings->leftAttack);
 				if(!isRight && !isLeft) continue;
+				if(g_cfg.mcoPassThrough) { g_holdLeft = false; g_holdRight = false; continue; }
 
 				if(isRight) g_holdRight = held; else g_holdLeft = held;
 				g_attackTick = GetTickCount();
@@ -7305,7 +7329,7 @@ namespace
 			}
 
 			const bool holding = ((g_cfg.holdMode & 1) && g_holdLeft) || ((g_cfg.holdMode & 2) && g_holdRight) || g_holdExtra;
-			if(holding && (holdBtnSeen || extraHeldNow || GetTickCount() - g_lastHoldEvent <= 250)) HoldTick();
+			if(!g_cfg.mcoPassThrough && holding && (holdBtnSeen || extraHeldNow || GetTickCount() - g_lastHoldEvent <= 250)) HoldTick();
 
 			return kEvent_Continue;
 		}
@@ -7396,11 +7420,11 @@ extern "C"
 {
 bool __cdecl DU_TargetOwnsRotation()
 {
-    return g_lockOwn || g_active || g_menuGate || !g_gameLive;
+    return g_lockOwn || g_active || g_menuGate || !g_gameLive || McoCombatPassThrough();
 }
 bool __cdecl DU_CoeusAllowed()
 {
-    return g_gameLive && g_cfg.enabled && !g_menuGate && InCoeusProfile();
+    return g_gameLive && g_cfg.enabled && !g_menuGate && !McoCombatPassThrough() && InCoeusProfile();
 }
 
 

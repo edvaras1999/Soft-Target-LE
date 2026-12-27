@@ -62,7 +62,7 @@ try {
         [IO.File]::WriteAllText($destination, $text, $encoding)
     }
     [IO.File]::WriteAllText((Join-Path $target 'info.ini'),
-        "name=Dragonborn Unleashed - MCO and horse patch`nauthor=Distar and TDM patch authors`nsite=`nauto=null`n", $encoding)
+        "name=Dragonborn Unleashed - MCO and horse patch`r`nauthor=Distar and TDM patch authors`r`nsite=www.skyrim-guild.com`r`nauto=null`r`n", $encoding)
     $report = [ordered]@{
         McoHavok32Files = $clips.Count
         McoPatchNodes = $mcoNodes.Count
