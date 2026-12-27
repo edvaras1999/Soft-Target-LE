@@ -152,18 +152,18 @@
     <ResourceCompile Include="SoftTargetLE.rc" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="coeus\Source\main.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
-    <ClCompile Include="coeus\Source\skseglobals.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
-    <ClCompile Include="coeus\third_party\detours\detours.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
-    <ClCompile Include="coeus\third_party\detours\disasm.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
-    <ClCompile Include="coeus\third_party\detours\modules.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
-    <ClCompile Include="coeus\third_party\imgui\imgui.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
-    <ClCompile Include="coeus\third_party\imgui\imgui_draw.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
-    <ClCompile Include="coeus\third_party\imgui\imgui_tables.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
-    <ClCompile Include="coeus\third_party\imgui\imgui_widgets.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
-    <ClCompile Include="coeus\third_party\imgui\imgui_demo.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
-    <ClCompile Include="coeus\third_party\imgui\backends\imgui_impl_win32.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
-    <ClCompile Include="coeus\third_party\imgui\backends\imgui_impl_dx9.cpp"><ForcedIncludeFiles></ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\Source\main.cpp"><ForcedIncludeFiles>common/IPrefix.h</ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\Source\skseglobals.cpp"><ForcedIncludeFiles>common/IPrefix.h</ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\detours\detours.cpp"><ForcedIncludeFiles>common/IPrefix.h</ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\detours\disasm.cpp"><ForcedIncludeFiles>common/IPrefix.h</ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\detours\modules.cpp"><ForcedIncludeFiles>common/IPrefix.h</ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\imgui.cpp"><ForcedIncludeFiles>common/IPrefix.h</ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\imgui_draw.cpp"><ForcedIncludeFiles>common/IPrefix.h</ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\imgui_tables.cpp"><ForcedIncludeFiles>common/IPrefix.h</ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\imgui_widgets.cpp"><ForcedIncludeFiles>common/IPrefix.h</ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\imgui_demo.cpp"><ForcedIncludeFiles>common/IPrefix.h</ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\backends\imgui_impl_win32.cpp"><ForcedIncludeFiles>common/IPrefix.h</ForcedIncludeFiles></ClCompile>
+    <ClCompile Include="coeus\third_party\imgui\backends\imgui_impl_dx9.cpp"><ForcedIncludeFiles>common/IPrefix.h</ForcedIncludeFiles></ClCompile>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
