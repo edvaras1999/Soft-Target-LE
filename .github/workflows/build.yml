@@ -230,7 +230,7 @@ jobs:
 
           msbuild "$root\skse\SoftTargetLE\SoftTargetLE.vcxproj" @opts '/t:Rebuild' "/p:SdkTrimPrefix=$root" '/p:StMenuDef=SOFTTARGET_MENU_KHAOS' '/p:StDefFile=exports.def' 2>&1 | Tee-Object -FilePath $log -Append
           if ($LASTEXITCODE -ne 0) { throw "MSBuild falhou. Consulte build.log." }
-          $dll = Get-ChildItem "$root\skse\SoftTargetLE" -Recurse -Filter DragonbornUnleashed.dll | Select-Object -First 1
+          $dll = Get-ChildItem $root -Recurse -Filter DragonbornUnleashed.dll | Select-Object -First 1
           if (-not $dll) { throw 'DLL DragonbornUnleashed não encontrada.' }
           $package = Join-Path $env:GITHUB_WORKSPACE 'package/Data/SKSE/Plugins'
           New-Item -ItemType Directory -Force $package | Out-Null
