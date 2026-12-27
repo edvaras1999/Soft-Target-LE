@@ -871,6 +871,7 @@ namespace
 
 	// Perfil escolhido no menu: true = TDM (movimento direcional do Coeus com armas na mao).
 	volatile LONG g_drawnCache = 0;		// v0.27.1: estado automatico (Coeus: movimento direcional ativo; sem Coeus: arma na mao), atualizado no ciclo principal
+    volatile LONG g_embeddedCoeus = 0;
 	// v0.27.2: o Coeus_IsDirectionalMovementActive nao reflete o Coeus.ini (LMEnabled / EnableUnsheathed), por isso le-se o proprio ini (a cada ~1 s).
 	struct CoeusCfg { int lm, forceOff, sheathed, unsheathed; };
 	CoeusCfg g_coeusCfg = { 1, 0, 1, 1 };
@@ -922,6 +923,13 @@ namespace
 	}
 	bool AutoCoeusNow()
 	{
+        if(g_embeddedCoeus)
+        {
+            bool drawn = false;
+            __try { PlayerCharacter * p = Engine::Player(); drawn = p && p->actorState.IsWeaponDrawn(); }
+            __except(EXCEPTION_EXECUTE_HANDLER) { drawn = false; }
+            return drawn;
+        }
 		// sem Coeus.dll = perfil Normal. Com Coeus: so e FreeCam se o Coeus esta ligado no ini e ativo para o estado atual (arma na mao / guardada).
 		if(!g_coeusDirActive && !g_coeusExternal) return false;
 		RefreshCoeusCfg();
@@ -7320,6 +7328,7 @@ namespace
 				if(GetPrivateProfileIntA("CoeusIntegration", "Enabled", 1, g_iniPath))
 				{
 					const bool ok = DU_StartCoeus();
+                        InterlockedExchange(&g_embeddedCoeus, ok ? 1 : 0);
 					_MESSAGE("embedded Coeus movement/camera: %s", ok ? "installed" : "not installed");
 				}
 				ResolveExternal();

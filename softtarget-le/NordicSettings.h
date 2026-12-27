@@ -84,7 +84,7 @@ namespace NordicSettings
                 state.tabs[tab] = { KhaosHost::TabName(tab), state.groups[tab], count };
             }
             state.page = { 1, sizeof(KhaosUI::Page), "Dragonborn Unleashed",
-                "0.2.0-dev", state.tabs, 6, Read, Write };
+                "0.3.0-dev", state.tabs, 6, Read, Write };
             return true;
         }();
         (void)initialized;

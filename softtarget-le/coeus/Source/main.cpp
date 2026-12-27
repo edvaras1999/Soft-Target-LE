@@ -313,13 +313,14 @@ static bool PatchVFunc(void** vtbl, int index, void* hook, void** origOut)
 {
     DWORD oldProt = 0;
     void** slot = &vtbl[index];
+    if (!IsReadablePtr(slot, sizeof(void*))) return false;
     // Do not replace another plugin's vtable entry.
     HMODULE owner = nullptr, self = nullptr;
     GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
         (LPCSTR)&PatchVFunc, &self);
     if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
         (LPCSTR)*slot, &owner) || (owner != GetModuleHandleA(nullptr) && owner != self)) return false;
-    if (!IsReadablePtr(slot, sizeof(void*))) return false;
+
     if (!VirtualProtect(slot, sizeof(void*), PAGE_EXECUTE_READWRITE, &oldProt)) return false;
 
     if (origOut) *origOut = *slot;
@@ -5461,7 +5462,11 @@ static bool HookMovement()
     if (!IsReadablePtr(mvV, sizeof(void*) * 8)) return false;
 
     if (!PatchVFunc(mvV, 2, (void*)&Hook_MoveThumb, &gMoveOrig2)) return false;
-    if (!PatchVFunc(mvV, 4, (void*)&Hook_MoveButton, &gMoveOrig4)) return false;
+    if (!PatchVFunc(mvV, 4, (void*)&Hook_MoveButton, &gMoveOrig4))
+    {
+        PatchVFunc(mvV, 2, gMoveOrig2, nullptr);
+        return false;
+    }
 
     Log("Movement hooks OK: orig2=%p orig4=%p", gMoveOrig2, gMoveOrig4);
     return true;
