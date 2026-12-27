@@ -6,6 +6,8 @@
 
 #include <windows.h>
 #include <d3d9.h>
+#include <Xinput.h>
+#pragma comment(lib, "xinput9_1_0.lib")
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -70,10 +72,10 @@ namespace KhaosHost
 		out->apiVersion     = KHAOS_API_VERSION;
 		out->structSize     = sizeof(KHAOS_PluginInfo);
 		out->flags          = 0;
-		out->pluginId       = "softtarget";
-		out->displayName    = "SoftTarget LE";
+		out->pluginId       = "dragonbornunleashed";
+		out->displayName    = "Dragonborn Unleashed";
 		out->category       = "Gameplay";
-		out->dllName        = "SoftTargetLE.dll";
+		out->dllName        = "DragonbornUnleashed.dll";
 		out->originalHotkey = "None";
 		out->description    = "Lock-on, SoftTarget, sensores RaySense (Beam/Edge/Wall Lean), arco e ponto de mira";
 		return true;
@@ -1141,6 +1143,25 @@ namespace KhaosHost
 			HandleMouseUp();
 		st.polledLmb = lmbDown;
 
+		// Navegação por comando XInput, apenas enquanto o menu está visível.
+		static WORD previousButtons = 0;
+		XINPUT_STATE pad = {};
+		if(XInputGetState(0, &pad) == ERROR_SUCCESS)
+		{
+			const WORD buttons = pad.Gamepad.wButtons;
+			const WORD pressed = buttons & ~previousButtons;
+			previousButtons = buttons;
+			if(pressed & XINPUT_GAMEPAD_DPAD_UP) HandleKey(VK_UP);
+			if(pressed & XINPUT_GAMEPAD_DPAD_DOWN) HandleKey(VK_DOWN);
+			if(pressed & XINPUT_GAMEPAD_DPAD_LEFT) HandleKey(VK_LEFT);
+			if(pressed & XINPUT_GAMEPAD_DPAD_RIGHT) HandleKey(VK_RIGHT);
+			if(pressed & XINPUT_GAMEPAD_A) HandleKey(VK_RETURN);
+			if(pressed & XINPUT_GAMEPAD_B) HandleKey(VK_ESCAPE);
+			if(pressed & XINPUT_GAMEPAD_LEFT_SHOULDER) HandleKey('Q');
+			if(pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER) HandleKey('R');
+		}
+		else previousButtons = 0;
+
 		// Polling de teclado (borda de subida) para garantir que WASD/Q/R/E/TAB/ESC/F5 funcionem sempre
 		static const UINT keys[] = {
 			VK_ESCAPE, VK_TAB, VK_F5, 'W', 'S', 'A', 'D', 'Q', 'R', 'E',
@@ -1188,7 +1209,7 @@ namespace KhaosHost
 
 		// Barra de titulo + botao fechar [X]
 		AddRect(px, py, pw, 42.0f, t.header);
-		AddText(px + 16.0f, py + 9.0f, t.accent, "SoftTarget LE", 19.0f);
+		AddText(px + 16.0f, py + 9.0f, t.accent, "Dragonborn Unleashed", 19.0f);
 		AddText(px + 114.0f, py + 12.0f, t.muted, "KHA OS", 14.0f);
 
 		const bool xHover = (st.mouseX >= st.panelX + st.panelW - 40 && st.mouseX <= st.panelX + st.panelW - 6 &&

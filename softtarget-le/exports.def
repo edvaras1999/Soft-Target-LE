@@ -1,4 +1,4 @@
-LIBRARY	"SoftTargetLE"
+LIBRARY	"DragonbornUnleashed"
 EXPORTS
 SKSEPlugin_Query
 SKSEPlugin_Load

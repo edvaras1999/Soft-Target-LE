@@ -13,11 +13,11 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "FileDescription",  "SoftTarget LE - auto-aim for melee"
+            VALUE "FileDescription",  "Dragonborn Unleashed"
             VALUE "FileVersion",      "0.1.0.0"
-            VALUE "InternalName",     "SoftTargetLE"
-            VALUE "OriginalFilename", "SoftTargetLE.dll"
-            VALUE "ProductName",      "SoftTarget LE"
+            VALUE "InternalName",     "DragonbornUnleashed"
+            VALUE "OriginalFilename", "DragonbornUnleashed.dll"
+            VALUE "ProductName",      "Dragonborn Unleashed"
             VALUE "ProductVersion",   "0.1.0.0"
             VALUE "LegalCopyright",   "GPL-3.0"
         END

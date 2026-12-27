@@ -1,11 +1,11 @@
-name: Build SoftTarget LE (DLL + scripts + pacote de instalacao)
+name: Dragonborn Unleashed LE
 
 # Corre a cada alteracao enviada ao repositorio e tambem em "Run workflow" na aba Actions.
 # No fim, baixe o artefacto "SoftTargetLE-instalacao": e a pasta Data pronta para instalar com o MO2.
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, dragonborn-unleashed-dev ]
 
 jobs:
   build:
@@ -228,232 +228,29 @@ jobs:
           )
           Set-Content -Path "$root\skse\SoftTargetLE\Directory.Build.props" -Value $props
 
-          # --- O plugin -----------------------------------------------------------------
-          # v0.33.2: duas DLLs a partir da mesma fonte: menu KHA-OS (sem Papyrus) e menu MCM (sem exports KHAOS_*).
-          $variants = @(
-            @{ name = 'kha'; def = 'SOFTTARGET_MENU_KHAOS'; deff = 'exports.def' },
-            @{ name = 'mcm'; def = 'SOFTTARGET_MENU_MCM';   deff = 'exports_mcm.def' }
-          )
-          foreach ($v in $variants) {
-            Get-ChildItem $root -Recurse -Filter SoftTargetLE.dll -ErrorAction SilentlyContinue | Remove-Item -Force
-            "=== SoftTargetLE ($($v.name)) ===" | Out-File $log -Append
-            msbuild "$root\skse\SoftTargetLE\SoftTargetLE.vcxproj" @opts '/t:Rebuild' "/p:SdkTrimPrefix=$root" "/p:StMenuDef=$($v.def)" "/p:StDefFile=$($v.deff)" 2>&1 | Tee-Object -FilePath $log -Append
-            if ($LASTEXITCODE -ne 0) {
-              Write-Host "=== PRIMEIROS ERROS ($($v.name)) (copie daqui) ==="
-              Select-String -Path $log -Pattern ' error ' | Select-Object -First 40 | ForEach-Object { $_.Line.Trim() }
-              throw "A compilacao ($($v.name)) falhou (codigo $LASTEXITCODE). Veja o build.log."
-            }
-            $d = Get-ChildItem $root -Recurse -Filter SoftTargetLE.dll | Select-Object -First 1
-            if (-not $d) { throw "A compilacao ($($v.name)) acabou mas nao encontrei a SoftTargetLE.dll." }
-            $vd = Join-Path $env:GITHUB_WORKSPACE "variants\$($v.name)"
-            New-Item -ItemType Directory -Force $vd | Out-Null
-            Copy-Item $d.FullName $vd
+          msbuild "$root\skse\SoftTargetLE\SoftTargetLE.vcxproj" @opts '/t:Rebuild' "/p:SdkTrimPrefix=$root" '/p:StMenuDef=SOFTTARGET_MENU_KHAOS' '/p:StDefFile=exports.def' 2>&1 | Tee-Object -FilePath $log -Append
+          if ($LASTEXITCODE -ne 0) { throw "MSBuild falhou. Consulte build.log." }
+          $dll = Get-ChildItem "$root\skse\SoftTargetLE" -Recurse -Filter DragonbornUnleashed.dll | Select-Object -First 1
+          if (-not $dll) { throw 'DLL DragonbornUnleashed não encontrada.' }
+          $package = Join-Path $env:GITHUB_WORKSPACE 'package/Data/SKSE/Plugins'
+          New-Item -ItemType Directory -Force $package | Out-Null
+          Copy-Item -LiteralPath $dll.FullName -Destination $package
+          foreach ($name in 'Keytrace.esp', 'SoftTargetEnv.esp') {
+            Copy-Item (Join-Path $env:GITHUB_WORKSPACE "dist/Data/$name") (Join-Path $env:GITHUB_WORKSPACE 'package/Data')
           }
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE 'dist/Data/SKSE/Plugins/DragonbornUnleashed.ini') $package
 
-      - name: Reunir o resultado
-        if: always()
-        shell: pwsh
-        run: |
-          $out = Join-Path $env:GITHUB_WORKSPACE 'out'
-          New-Item -ItemType Directory -Force $out | Out-Null
-          if ($env:SKSE_ROOT) {
-            Get-ChildItem $env:SKSE_ROOT -Recurse -Filter SoftTargetLE.dll -ErrorAction SilentlyContinue |
-              Copy-Item -Destination $out
-          }
-          $variantsDir = Join-Path $env:GITHUB_WORKSPACE 'variants'
-          if (Test-Path $variantsDir) { Copy-Item $variantsDir $out -Recurse -Force }
-          $log = Join-Path $env:GITHUB_WORKSPACE 'build.log'
-          if (Test-Path $log) { Copy-Item $log $out }
-          # Cabecalhos do SKSE copiados para o resultado, para podermos le-los (diagnostico)
-          if ($env:SKSE_ROOT) { foreach ($h in 'GameForms.h','GameReferences.h') { $f = Get-ChildItem "$env:SKSE_ROOT\skse\skse" -Filter $h -ErrorAction SilentlyContinue | Select-Object -First 1; if ($f) { Copy-Item $f.FullName $out } } }
-          "Passo concluido em $(Get-Date -Format s)" | Out-File (Join-Path $out 'info.txt')
-          Get-ChildItem $out | Format-Table Name, Length
-
-      - name: Guardar o resultado para download
-        if: always()
+      - name: Guardar pacote KHA-OS
         uses: actions/upload-artifact@v4
         with:
-          name: resultado
-          path: out
-          if-no-files-found: warn
-
-  papyrus:
-    runs-on: windows-latest
-    steps:
-      - name: Baixar o repositorio
-        uses: actions/checkout@v4
-
-      - name: Obter o compilador Caprica
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $ws = $env:GITHUB_WORKSPACE
-          $headers = @{ 'User-Agent' = 'softtarget-build'; 'Authorization' = "Bearer $env:GH_TOKEN"; 'Accept' = 'application/vnd.github+json' }
-          $repos = @('Orvid/Caprica', 'russo-2025/caprica')
-          $picked = $null
-          foreach ($repo in $repos) {
-            Write-Host "=== Releases de $repo ==="
-            try { $rels = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases" -Headers $headers }
-            catch { Write-Host "Falhou: $($_.Exception.Message)"; continue }
-            foreach ($r in $rels) {
-              foreach ($a in $r.assets) {
-                Write-Host ("  {0} -> {1}" -f $r.tag_name, $a.name)
-                if (-not $picked -and $a.name -match '(?i)\.(zip|7z)$' -and $a.name -notmatch '(?i)source|linux|mac') { $picked = $a }
-              }
-            }
-            if ($picked) { break }
-          }
-          if (-not $picked) { throw 'Nao encontrei um pacote do Caprica nas releases. Veja a lista acima e me envie este log.' }
-          Write-Host "Escolhido: $($picked.name)"
-          $pkg = Join-Path $ws $picked.name
-          Invoke-WebRequest -Uri $picked.browser_download_url -OutFile $pkg -Headers @{ 'User-Agent' = 'softtarget-build' }
-          $dest = Join-Path $ws 'caprica'
-          New-Item -ItemType Directory -Force $dest | Out-Null
-          if ($pkg -match '(?i)\.zip$') { Expand-Archive -Path $pkg -DestinationPath $dest -Force }
-          else { & "C:\Program Files\7-Zip\7z.exe" x $pkg "-o$dest" -y | Out-Null }
-          $exe = Get-ChildItem $dest -Recurse -Filter 'Caprica.exe' | Select-Object -First 1
-          if (-not $exe) { throw 'O pacote nao tem Caprica.exe.' }
-          Write-Host "Caprica: $($exe.FullName)"
-          "CAPRICA=$($exe.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-
-      - name: Compilar os scripts
-        shell: pwsh
-        run: |
-          $ws = $env:GITHUB_WORKSPACE
-          $log = Join-Path $ws 'papyrus-build.log'
-          $out = Join-Path $ws 'out'
-          New-Item -ItemType Directory -Force $out | Out-Null
-          Set-Location $ws
-
-          # Caminhos absolutos: assim o Caprica nao mistura os nossos scripts com a pasta do repositorio.
-          $stubs = Join-Path $ws 'papyrus\stubs'
-          $src   = Join-Path $ws 'papyrus\src'
-          $flags = Join-Path $ws 'papyrus\TESV_Papyrus_Flags.flg'
-          $files = @((Join-Path $src 'SoftTargetNative.psc'), (Join-Path $src 'SoftTargetMCM.psc'))
-
-          '=== inicio ===' | Out-File $log
-
-          # Lista de tentativas (cada uma e uma lista de argumentos). As opcoes sao as da ajuda do Caprica v0.3.0.
-          $tries = New-Object System.Collections.ArrayList
-          [void]$tries.Add(@('--game', 'skyrim', '--flags', $flags, '--ignorecwd', '--import', $stubs, '--import', $src, '--output', $out) + $files)
-          [void]$tries.Add(@('--game', 'skyrim', '--flags', $flags, '--import', $stubs, '--import', $src, '--output', $out) + $files)
-          [void]$tries.Add(@('--game', 'skyrim', '--flags', $flags, '--ignorecwd', '--import', "$stubs;$src", '--output', $out) + $files)
-
-          $ok = $false
-          $n = 0
-          foreach ($t in $tries) {
-            $n++
-            "=== tentativa $n : $($t -join ' ') ===" | Out-File $log -Append
-            Get-ChildItem $out -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-            & $env:CAPRICA @t 2>&1 | Tee-Object -FilePath $log -Append
-            $code = $LASTEXITCODE
-            $mcm = Get-ChildItem $out -Recurse -Filter 'SoftTargetMCM.pex' -ErrorAction SilentlyContinue | Select-Object -First 1
-            $nat = Get-ChildItem $out -Recurse -Filter 'SoftTargetNative.pex' -ErrorAction SilentlyContinue | Select-Object -First 1
-            "codigo de saida: $code ; MCM.pex: $([bool]$mcm) ; Native.pex: $([bool]$nat)" | Tee-Object -FilePath $log -Append
-            if ($code -eq 0 -and $mcm -and $nat) {
-              # Poe os dois .pex na raiz da pasta out (o Caprica pode cria-los em subpastas).
-              foreach ($f in @($mcm, $nat)) {
-                $dst = Join-Path $out $f.Name
-                if ($f.FullName -ne $dst) { Copy-Item $f.FullName $dst -Force }
-              }
-              $ok = $true
-              break
-            }
-          }
-          if (-not $ok) { Write-Host '=== TODAS AS TENTATIVAS FALHARAM (veja o artefato papyrus) ==='; exit 1 }
-          Write-Host 'Compilou.'
-          Get-ChildItem $out -Recurse | Format-Table FullName, Length
-
-      - name: Guardar o resultado
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: papyrus
-          path: |
-            out
-            papyrus-build.log
-          if-no-files-found: warn
-
-  package:
-    needs: [build, papyrus]
-    runs-on: windows-latest
-    steps:
-      - name: Baixar o repositorio
-        uses: actions/checkout@v4
-
-      - name: Baixar a DLL
-        uses: actions/download-artifact@v4
-        with:
-          name: resultado
-          path: dl/dll
-
-      - name: Baixar os scripts compilados
-        uses: actions/download-artifact@v4
-        with:
-          name: papyrus
-          path: dl/pex
-
-      - name: Montar os dois pacotes de instalacao
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $ws = $env:GITHUB_WORKSPACE
-          $dist = Join-Path $ws 'dist\Data'
-
-          function Build-Pkg($folder, $variant, $withMcm, $readme) {
-            $pkg = Join-Path $ws $folder
-            $plug = Join-Path $pkg 'Data\SKSE\Plugins'
-            New-Item -ItemType Directory -Force $plug | Out-Null
-
-            # Tudo o que estiver em dist\Data entra com as mesmas pastas. O pacote KHA-OS nao leva o SoftTarget.esp (so serve ao MCM).
-            if (Test-Path $dist) {
-              foreach ($item in (Get-ChildItem $dist)) {
-                if (-not $withMcm -and $item.Name -ieq 'SoftTarget.esp') { continue }
-                Copy-Item $item.FullName (Join-Path $pkg 'Data') -Recurse -Force
-              }
-            }
-
-            $dll = Get-ChildItem (Join-Path $ws "dl\dll\variants\$variant") -Recurse -Filter 'SoftTargetLE.dll' | Select-Object -First 1
-            if (-not $dll) { throw "Nao encontrei a SoftTargetLE.dll ($variant)." }
-            Copy-Item $dll.FullName $plug
-
-            if ($withMcm) {
-              $scr = Join-Path $pkg 'Data\Scripts'
-              $src = Join-Path $pkg 'Data\Scripts\Source'
-              New-Item -ItemType Directory -Force $scr, $src | Out-Null
-              foreach ($n in 'SoftTargetNative.pex', 'SoftTargetMCM.pex') {
-                $f = Get-ChildItem (Join-Path $ws 'dl\pex') -Recurse -Filter $n | Select-Object -First 1
-                if (-not $f) { throw "Nao encontrei $n." }
-                Copy-Item $f.FullName $scr
-              }
-              Copy-Item (Join-Path $ws 'papyrus\src\*.psc') $src
-            }
-            Set-Content -Path (Join-Path $pkg 'LEIA-ME.txt') -Value $readme
-            Write-Host "=== $folder ==="
-            Get-ChildItem $pkg -Recurse -File | ForEach-Object { $_.FullName.Replace($pkg, '') + '  ' + $_.Length }
-          }
-
-          $common = @(
-            'Instalar com o MO2 (Install mod a partir deste zip) e substituir ficheiros.',
-            'Depois do primeiro arranque confirme no log (Documentos\My Games\Skyrim\SKSE\SoftTargetLE.log) que a primeira linha traz a versao nova e o pacote certo.',
-            'Use SO UM dos dois pacotes (KHA-OS ou MCM), nao os dois ao mesmo tempo.',
-            'O SoftTargetEnv.esp e o SoftTarget_BDI.json vem do pacote anterior (ou coloque-os em dist\Data neste repositorio para entrarem aqui).'
-          )
-          Build-Pkg 'pkg_khaos' 'kha' $false (@('SoftTarget LE - pacote com menu KHA-OS (Skyrim LE 1.9.32 + SKSE 1.7.3 + KHA-OS). Sem Papyrus, sem MCM, sem SkyUI.') + $common)
-          Build-Pkg 'pkg_mcm' 'mcm' $true (@('SoftTarget LE - pacote com menu MCM (Skyrim LE 1.9.32 + SKSE 1.7.3 + SkyUI).') + $common)
-
-      - name: Guardar o pacote KHA-OS
-        uses: actions/upload-artifact@v4
-        with:
-          name: SoftTargetLE-KHAOS-instalacao
-          path: pkg_khaos
+          name: DragonbornUnleashed-LE-KHAOS
+          path: package
           if-no-files-found: error
 
-      - name: Guardar o pacote MCM
+      - name: Guardar log de compilação
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SoftTargetLE-MCM-instalacao
-          path: pkg_mcm
-          if-no-files-found: error
+          name: DragonbornUnleashed-build-log
+          path: build.log
+          if-no-files-found: warn

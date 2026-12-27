@@ -2,7 +2,7 @@
 //
 // Ao carregar no botao de ataque (ou ao SEGURAR o botao de bloqueio), o plugin procura o inimigo
 // mais proximo (cone a frente ou circulo a volta) e vira o CORPO do personagem para ele, de forma
-// suave. Nao usa scripts em loop. Todas as afinacoes estao no SoftTargetLE.ini, que e relido
+// suave. Nao usa scripts em loop. Todas as afinacoes estao no DragonbornUnleashed.ini, que e relido
 // sozinho quando e guardado e pode ser mudado pelo menu (MCM do SkyUI), por funcoes nativas.
 //
 // ESTADO: versao 0.5.0 (experimental). Novidades: funcoes para o menu, camera pelo deslocamento
@@ -39,7 +39,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define PLUGIN_NAME			"SoftTargetLE"
+#define PLUGIN_NAME			"DragonbornUnleashed"
 // v0.33.2: dois pacotes a partir da mesma fonte. O vcxproj define SOFTTARGET_MENU_KHAOS ou SOFTTARGET_MENU_MCM.
 #if !defined(SOFTTARGET_MENU_KHAOS) && !defined(SOFTTARGET_MENU_MCM)
 #define SOFTTARGET_MENU_KHAOS
@@ -49,10 +49,10 @@
 #else
 #define ST_BUILD_MENU	"MCM menu"
 #endif
-#define PLUGIN_VERSION_STR	"0.33.2 (dois pacotes: KHA-OS ou MCM; item unico de perfil; log das chaves do ini que mudam)"
-#define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\SoftTargetLE.log"
-#define PLUGIN_INI_NAME		"SoftTargetLE.ini"
-#define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\SoftTargetLE.ini"
+#define PLUGIN_VERSION_STR	"0.1.0-dev (base LE, KHA-OS)"
+#define PLUGIN_LOG_FILE		"\\My Games\\Skyrim\\SKSE\\DragonbornUnleashed.log"
+#define PLUGIN_INI_NAME		"DragonbornUnleashed.ini"
+#define PLUGIN_INI_FALLBACK	"Data\\SKSE\\Plugins\\DragonbornUnleashed.ini"
 
 static PluginHandle				g_pluginHandle	= kPluginHandle_Invalid;
 static SKSEMessagingInterface *	g_messaging		= NULL;
@@ -500,6 +500,18 @@ namespace
 			}
 		}
 
+		if(g_iniPath[0] && !FileExists(g_iniPath))
+		{
+			char oldPath[MAX_PATH] = { 0 };
+			strncpy_s(oldPath, g_iniPath, _TRUNCATE);
+			char * lastSlash = strrchr(oldPath, '\\');
+			if(lastSlash)
+			{
+				lastSlash[1] = 0;
+				strcat_s(oldPath, "SoftTargetLE.ini");
+				if(FileExists(oldPath)) CopyFileA(oldPath, g_iniPath, TRUE);
+			}
+		}
 		if(!g_iniPath[0] || !FileExists(g_iniPath))
 		{
 			if(FileExists(PLUGIN_INI_FALLBACK))
@@ -7395,7 +7407,7 @@ UInt32 SoftTarget_GetAssistFormID()
 bool SKSEPlugin_Query(const SKSEInterface * skse, PluginInfo * info)
 {
 	gLog.OpenRelative(CSIDL_MYDOCUMENTS, PLUGIN_LOG_FILE);
-	_MESSAGE("SoftTarget LE " PLUGIN_VERSION_STR " (built " __DATE__ " " __TIME__ ") [package: " ST_BUILD_MENU "]");
+	_MESSAGE("Dragonborn Unleashed " PLUGIN_VERSION_STR " (built " __DATE__ " " __TIME__ ") [package: " ST_BUILD_MENU "]");
 
 	info->infoVersion	= PluginInfo::kInfoVersion;
 	info->name			= PLUGIN_NAME;
