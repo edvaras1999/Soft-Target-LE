@@ -347,17 +347,19 @@ namespace KhaosHost
 		return l == 1 ? cPt : (l == 2 ? cEs : cEn);
 	}
 
-	inline int TabCount() { return 6; }
+	inline int TabCount() { return 8; }
 	inline const char * TabName(int tab)
 	{
 		switch(tab)
 		{
 			case 0: return Tr("General",    "Geral",       "General");
-			case 1: return Tr("Lock / Aim", "Lock / Mira", "Lock / Punteria");
-			case 2: return Tr("Bow",        "Arco",        "Arco");
-			case 3: return "RaySense";
-			case 4: return Tr("Target dot", "Ponto",       "Punto");
-			case 5: return Tr("Diagnostics","Diagnostico", "Diagnostico");
+			case 1: return Tr("Targets", "Alvos", "Objetivos");
+			case 2: return Tr("Camera", "Camera", "Camara");
+			case 3: return Tr("Bow", "Arco", "Arco");
+			case 4: return Tr("World", "Mundo", "Mundo");
+			case 5: return "HUD";
+			case 6: return Tr("Debug", "Estado", "Estado");
+			case 7: return Tr("Mods", "Mods", "Mods");
 		}
 		return "";
 	}
@@ -442,6 +444,25 @@ namespace KhaosHost
 		list.push_back({ 0, kAction, Tr("Repair / hand control back to the game", "Reparar / devolver o controlo ao jogo", "Reparar / devolver el control al juego"), "", "", 0, 0, 0, 0, nullptr, nullptr, 0, kActRecover });
 		list.push_back({ 5, kAction, Tr("Reset INI defaults (all menu options)", "Repor padroes do INI (opcoes do menu)", "Restablecer INI (opciones del menu)"), "", "", 0, 0, 0, 0, nullptr, nullptr, 0, kActReset });
 
+		// Separate the existing settings by function before adding integration options.
+		for(size_t i = 0; i < list.size(); ++i)
+		{
+			MenuItem & it = list[i];
+			if(it.tab == 0)
+			{
+				if(strcmp(it.key, "ProfileSelect") == 0) it.tab = 2;
+				else if(strcmp(it.key, "SoftTargetEnabled") == 0 || strncmp(it.key, "Lock", 4) == 0) it.tab = 1;
+			}
+			else if(it.tab == 2) it.tab = 3;
+			else if(it.tab == 3) it.tab = 4;
+			else if(it.tab == 4) it.tab = 5;
+			else if(it.tab == 5) it.tab = 6;
+		}
+		list.push_back({ 2, kToggle, Tr("Automatic camera profile", "Perfil automatico", "Perfil automatico"), "SoftTarget", "ProfileAuto", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 1, kToggle, Tr("Turn toward target on attack", "Girar ao atacar", "Girar al atacar"), "SoftTarget", "TapAssist", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 1, kInt, Tr("Hold assist mode", "Assistencia ao segurar", "Asistencia al mantener"), "SoftTarget", "HoldFaceButton", 0, 3, 1, 3, "%d", nullptr, 0, kActNone });
+		list.push_back({ 7, kToggle, Tr("MCO: ignore extra bindings", "MCO: ignorar teclas extra", "MCO: ignorar teclas extra"), "SoftTarget", "McoPassThrough", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
+		list.push_back({ 7, kToggle, Tr("Embedded Coeus (restart)", "Coeus integrado (reiniciar)", "Coeus integrado (reiniciar)"), "CoeusIntegration", "Enabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
 		return list;
 	}
 

@@ -1,5 +1,13 @@
 # Plano de integração
 
+## Revisão após teste MCO
+
+O modo `McoPassThrough` ignora as teclas extra do SoftTarget. O lock e a assistência de câmara continuam a funcionar durante o combate. O modo não modifica os eventos normais dos botões de ataque.
+
+O perfil automático integrado consulta agora a configuração de movimento do COEUS para os estados de arma guardada e na mão. O menu separa as opções existentes por função.
+
+Vanilla Plus ainda não foi portado para o runtime LE. O patch local de cavalo contém apenas a preparação TDM, sem o runtime Horsepower A/C. A geração Nemesis continua por validar.
+
 ## Assets MCO LE recebidos
 
 O MCO LE 1.6.0.6 e o cache Nemesis foram examinados. Foram preparados localmente 197 HKX de 32 bits e uma patch `dblu` com os nós do MCO e os cinco nós do patch TDM de cavalo. A comparação com o cache LE confirmou os 37 nós originais examinados, sem nós em falta. Há 28 nós novos em `1hm_behavior`.

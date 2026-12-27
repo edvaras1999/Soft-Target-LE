@@ -7154,6 +7154,18 @@ static bool CoeusImGui_InstallAetherStyleHooks()
 
 
 
+extern "C" bool __cdecl DU_CoeusProfileEnabled()
+{
+    bool enabled = false;
+    __try
+    {
+        enabled = gLMEnabled && !gForceDisableLM &&
+            IsThirdPersonModeEnabledForPhase(GetCurrentLMWeaponPhase());
+    }
+    __except(EXCEPTION_EXECUTE_HANDLER) { enabled = false; }
+    return enabled;
+}
+
 extern "C" bool __cdecl DU_StartCoeus()
 {
     static bool attempted = false;
