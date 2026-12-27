@@ -32,7 +32,7 @@
 #include "KhaosHost.h"
 extern "C" bool __cdecl DU_StartCoeus();
 
-namespace NordicSettings { void Flush(); void Refresh(); }
+namespace NordicSettings { void Flush(); void Refresh(); bool CaptureKey(unsigned device, unsigned code); }
 
 #include <shlobj.h>
 #include <math.h>
@@ -3448,9 +3448,13 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 		{
 			buf[rd] = 0;
 			const char * p = buf;
-			while((p = strstr(p, "SoftTargetEnv.esp")) != NULL)
+			for(;;)
 			{
-				p += 17;
+				const char* current = strstr(p, "DragonbornUnleashedEnv.esp");
+				const char* legacy = strstr(p, "SoftTargetEnv.esp");
+				if(!current && !legacy) break;
+				if(current && (!legacy || current < legacy)) p = current + strlen("DragonbornUnleashedEnv.esp");
+				else p = legacy + strlen("SoftTargetEnv.esp");
 				const char * f = strstr(p, "formID");
 				if(!f || f - p > 160) continue;
 				f += 6;
@@ -3543,7 +3547,7 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 				if(fgets(line, sizeof(line), cf))
 				{
 					unsigned __int64 sig = 0; unsigned int m = 0; int h = 0, fl = 0;
-					if(sscanf_s(line, "v1 %I64x %x %d %d", &sig, &m, &h, &fl) == 4 && sig == s_scanSig && fl == filesSig)
+				if(sscanf_s(line, "v2 %I64x %x %d %d", &sig, &m, &h, &fl) == 4 && sig == s_scanSig && fl == filesSig)
 					{ mask = (UInt32)m; hits = h; files = fl; fromCache = true; }
 				}
 				fclose(cf);
@@ -3554,9 +3558,9 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 			EnvScanDir(d, &mask, &hits, &files, 0);
 			EnvScanDir(d2, &mask, &hits, &files, 0);
 			FILE * cf = NULL;
-			if(cachePath[0] && fopen_s(&cf, cachePath, "w") == 0 && cf) { fprintf(cf, "v1 %I64x %x %d %d\n", s_scanSig, (unsigned)mask, hits, files); fclose(cf); }
+			if(cachePath[0] && fopen_s(&cf, cachePath, "w") == 0 && cf) { fprintf(cf, "v2 %I64x %x %d %d\n", s_scanSig, (unsigned)mask, hits, files); fclose(cf); }
 		}
-		if(hits == 0) { g_envNeed = 0x3F; _MESSAGE("env: demand scan%s found no use of SoftTargetEnv.esp in %d config files - every sensor group runs", fromCache ? " (cache)" : "", files); return; }
+		if(hits == 0) { g_envNeed = 0x3F; _MESSAGE("env: demand scan%s found no environment ESP references in %d config files - every sensor group runs", fromCache ? " (cache)" : "", files); return; }
 		if(g_cfg.envJump) mask |= kNeedFwd;
 		if(g_cfg.beamAssist) mask |= kNeedBeam;
 		if(mask & kNeedBeam) mask |= kNeedGround;
@@ -6404,7 +6408,7 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 				static DWORD lastIniTry = 0;
 				if(now - lastIniTry > 2000) { lastIniTry = now; MvLoadSaved(); }
 			}
-			g_mvWant = (remapOn && !(viewCtl && (softFP || bowDrawing)) && g_active && !suppress && g_moveHeld) ? 1 : 0;
+			g_mvWant = (remapOn && !(viewCtl && (softFP || bowDrawing)) && !suppress && g_moveHeld) ? 1 : 0;
 			g_mvWantTick = now;
 			// Camera ao ombro com o arco (os dois perfis).
 			{
@@ -7097,6 +7101,9 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 				const float value = *(float *)&button->flags;
 				const bool held = (value != 0.0f);
 				const bool pressedNow = held && (button->timer == 0.0f);
+				if(pressedNow && !MenuBlocksInput() &&
+				   NordicSettings::CaptureKey((unsigned)e->deviceType, (unsigned)button->keyMask))
+					continue;
 
 				const BSFixedString * control = button->GetControlID();
 
@@ -7317,6 +7324,14 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 
 extern "C"
 {
+bool __cdecl DU_GetMoveIntent(float * x, float * y)
+{
+	if(!x || !y || !g_mvWant || g_active || !g_moveHeld ||
+	   (DWORD)(GetTickCount() - g_mvWantTick) > 120) return false;
+	*x = (g_kRight ? 1.0f : 0.0f) - (g_kLeft ? 1.0f : 0.0f);
+	*y = (g_kFwd ? 1.0f : 0.0f) - (g_kBack ? 1.0f : 0.0f);
+	return *x != 0.0f || *y != 0.0f;
+}
 bool __cdecl DU_TargetOwnsRotation()
 {
     return g_lockOwn || g_active || g_menuGate || !g_gameLive;

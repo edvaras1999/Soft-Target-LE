@@ -16,6 +16,7 @@
 #endif
 extern "C" bool __cdecl DU_TargetOwnsRotation();
 extern "C" bool __cdecl DU_CoeusAllowed();
+extern "C" bool __cdecl DU_GetMoveIntent(float*, float*);
 #include <Psapi.h>
 #include <cstdint>
 #include <cstdarg>
@@ -5421,6 +5422,20 @@ static void RewriteMoveVecAndYaw(void* data)
     if (!data || DU_TargetOwnsRotation()) return;
     CameraStateSnapshot camera;
     if (!IsLegendaryMovementMoveActiveNow(data, &camera) || camera.horse) return;
+    // Use the original intent for yaw while the native remapper owns the
+    // movement vector. Reading that remapped vector here feeds rotation back
+    // into itself, especially on diagonals.
+    float intentX = 0.0f, intentY = 0.0f;
+    if (DU_GetMoveIntent(&intentX, &intentY))
+    {
+        void* tps = IsTPSFresh() ? gLastTPS : nullptr;
+        if (tps && gDecoupleCam && gEnableYaw && EnsureTPSPointersReadable(tps))
+        {
+            Rotate2D(intentX, intentY, *TPS_FreeRotX(tps));
+            ApplyTDMYawFromInput(tps, intentX, intentY);
+        }
+        return;
+    }
     float* x = (float*)((uintptr_t)data + gMoveVecX);
     float* y = (float*)((uintptr_t)data + gMoveVecY);
     if (!IsReadablePtr(x, sizeof(float) * 2) || !IsFinite(*x) || !IsFinite(*y)) return;

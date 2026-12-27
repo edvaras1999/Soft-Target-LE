@@ -328,19 +328,18 @@ namespace KhaosHost
 		return l == 1 ? cPt : (l == 2 ? cEs : cEn);
 	}
 
-	inline int TabCount() { return 8; }
+	inline int TabCount() { return 7; }
 	inline const char * TabName(int tab)
 	{
 		switch(tab)
 		{
 			case 0: return Tr("General",    "Geral",       "General");
 			case 1: return Tr("Targets", "Alvos", "Objetivos");
-			case 2: return Tr("Camera", "Camera", "Camara");
-			case 3: return Tr("Bow", "Arco", "Arco");
-			case 4: return Tr("World", "Mundo", "Mundo");
-			case 5: return "HUD";
-			case 6: return Tr("Debug", "Estado", "Estado");
-			case 7: return Tr("Controls", "Controlos", "Controles");
+			case 2: return Tr("Camera / movement", "Camera / movimento", "Camara / movimiento");
+			case 3: return Tr("Traversal", "Travessia", "Travesia");
+			case 4: return "HUD";
+			case 5: return Tr("Controls", "Controlos", "Controles");
+			case 6: return Tr("Diagnostics", "Diagnostico", "Diagnostico");
 		}
 		return "";
 	}
@@ -448,6 +447,19 @@ namespace KhaosHost
 		list.push_back({ 7, kBind, Tr("Aim adjustment up", "Ajustar mira para cima", "Ajustar mira arriba"), "SoftTarget", "AimAdjustUpKey", 0, 255, 1, 201, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 7, kBind, Tr("Aim adjustment down", "Ajustar mira para baixo", "Ajustar mira abajo"), "SoftTarget", "AimAdjustDownKey", 0, 255, 1, 209, nullptr, nullptr, 0, kActNone });
 		list.push_back({ 7, kBind, Tr("Switch camera shoulder", "Trocar ombro da camera", "Cambiar hombro de camara"), "SoftTarget", "BowShoulderSwapKey", 0, 255, 1, 18, nullptr, nullptr, 0, kActNone });
+		// Organize both the hosted page and the standalone renderer from one list.
+		for(MenuItem & item : list)
+		{
+			const int oldTab = item.tab;
+			if(oldTab == 6) item.tab = 6;
+			else if(oldTab == 7) item.tab = 5;
+			else if(oldTab == 3) item.tab = 2;
+			else if(oldTab == 5) item.tab = 4;
+			else if(oldTab == 4) item.tab = 3;
+			else if(oldTab == 1 && (!strcmp(item.key, "LockViewMode") ||
+				!strcmp(item.key, "LockCamLimit") || !strcmp(item.key, "LockCamUpDegrees") ||
+				!strcmp(item.key, "LockSoftReleaseMs"))) item.tab = 2;
+		}
 		return list;
 	}
 
