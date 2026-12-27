@@ -250,6 +250,7 @@ namespace KhaosHost
 		const char * const * choices;
 		int          choiceCount;
 		ActionId     action;
+        int          group = 0;
 	};
 
 	inline int Lang()
@@ -328,142 +329,109 @@ namespace KhaosHost
 		return l == 1 ? cPt : (l == 2 ? cEs : cEn);
 	}
 
-	inline int TabCount() { return 7; }
-	inline const char * TabName(int tab)
-	{
-		switch(tab)
-		{
-			case 0: return Tr("General",    "Geral",       "General");
-			case 1: return Tr("Targets", "Alvos", "Objetivos");
-			case 2: return Tr("Camera / movement", "Camera / movimento", "Camara / movimiento");
-			case 3: return Tr("Traversal", "Travessia", "Travesia");
-			case 4: return "HUD";
-			case 5: return Tr("Controls", "Controlos", "Controles");
-			case 6: return Tr("Diagnostics", "Diagnostico", "Diagnostico");
-		}
-		return "";
-	}
+	inline int TabCount() { return 4; }
+    inline const char * TabName(int tab)
+    {
+        switch(tab)
+        {
+            case 0: return Tr("General", "Geral", "General");
+            case 1: return Tr("Lock-On / SoftTarget", "Lock-On / SoftTarget", "Lock-On / SoftTarget");
+            case 2: return Tr("Movement", "Movimento", "Movimiento");
+            case 3: return "HUD";
+        }
+        return "";
+    }
 
-	inline const std::vector<MenuItem> & Items()
-	{
-		static std::vector<MenuItem> list;
-		static int builtLang = -1;
-		const int curLang = Lang();
-		if(!list.empty() && builtLang == curLang) return list;
-		list.clear();
-		builtLang = curLang;
+inline const std::vector<MenuItem> & Items()
+{
+    static std::vector<MenuItem> list;
+    static int builtLang = -1;
+    const int curLang = Lang();
+    if(!list.empty() && builtLang == curLang) return list;
+    list.clear(); builtLang = curLang;
+    static const char * const profiles[] = { "Vanilla", "FreeCam" };
+    auto add = [&](MenuItem item, int group) { item.group = group; list.push_back(item); };
+    add({ 0, kToggle, Tr("Mod enabled", "Mod ativo", "Mod activo"), "SoftTarget", "Enabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
+    add({ 0, kChoice, Tr("Language", "Idioma", "Idioma"), "SoftTarget", "Language", 0, 2, 1, 0, nullptr, ChoicesLanguage(), 3, kActNone }, 0);
+    add({ 0, kChoice, Tr("Profile", "Perfil", "Perfil"), "SoftTarget", "FreeCamEnabled", 0, 1, 1, 1, nullptr, profiles, 2, kActNone }, 0);
+    add({ 0, kToggle, Tr("SoftTarget (FreeCam)", "SoftTarget (FreeCam)", "SoftTarget (FreeCam)"), "SoftTarget", "SoftTargetEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
+    add({ 0, kBind, Tr("Lock key", "Tecla do lock", "Tecla del lock"), "SoftTarget", "LockKey", 0, 260, 1, 33, nullptr, nullptr, 0, kActNone }, 1);
+    add({ 0, kBind, Tr("Switch target key", "Tecla de trocar alvo", "Tecla de cambiar objetivo"), "SoftTarget", "LockSwitchKey", 0, 260, 1, 258, nullptr, nullptr, 0, kActNone }, 1);
+    add({ 0, kBind, Tr("Free look key", "Tecla de olhar livre", "Tecla de mirada libre"), "SoftTarget", "LockFreeLookKey", 0, 255, 1, 42, nullptr, nullptr, 0, kActNone }, 1);
+    add({ 0, kBind, Tr("Movement learning key (Shift + key)", "Aprender movimento (Shift + tecla)", "Aprender movimiento (Shift + tecla)"), "SoftTarget", "MoveLearnKey", 0, 255, 1, 68, nullptr, nullptr, 0, kActNone }, 1);
+    add({ 0, kBind, Tr("Aim adjustment up", "Ajustar mira para cima", "Ajustar mira arriba"), "SoftTarget", "AimAdjustUpKey", 0, 255, 1, 201, nullptr, nullptr, 0, kActNone }, 1);
+    add({ 0, kBind, Tr("Aim adjustment down", "Ajustar mira para baixo", "Ajustar mira abajo"), "SoftTarget", "AimAdjustDownKey", 0, 255, 1, 209, nullptr, nullptr, 0, kActNone }, 1);
+    add({ 0, kBind, Tr("Switch camera shoulder", "Trocar ombro da camera", "Cambiar hombro de camara"), "SoftTarget", "BowShoulderSwapKey", 0, 255, 1, 18, nullptr, nullptr, 0, kActNone }, 1);
+    add({ 0, kToggle, Tr("Detailed diagnostics", "Diagnostico detalhado", "Diagnostico detallado"), "SoftTarget", "Probe", 0, 1, 1, 0, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 0, kToggle, Tr("Detailed log", "Log detalhado", "Log detallado"), "SoftTarget", "Verbose", 0, 1, 1, 0, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 0, kToggle, Tr("Frame time in log", "Tempo de frame no log", "Tiempo de frame en log"), "SoftTarget", "FrameTimeLog", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 0, kAction, Tr("Repair / hand control back to the game", "Reparar / devolver o controlo ao jogo", "Reparar / devolver el control al juego"), "", "", 0, 0, 0, 0, nullptr, nullptr, 0, kActRecover }, 2);
+    add({ 0, kAction, Tr("Reset INI defaults (all menu options)", "Repor padroes do INI (opcoes do menu)", "Restablecer INI (opciones del menu)"), "", "", 0, 0, 0, 0, nullptr, nullptr, 0, kActReset }, 2);
+    add({ 1, kToggle, Tr("Lock-on enabled", "Lock-on ativo", "Lock-on activo"), "SoftTarget", "LockEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
+    add({ 1, kToggle, Tr("Lock while mounted", "Lock a cavalo", "Lock a caballo"), "SoftTarget", "LockMounted", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
+    add({ 1, kToggle, Tr("Hostile targets only", "So inimigos", "Solo enemigos"), "SoftTarget", "LockHostileOnly", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
+    add({ 1, kToggle, Tr("Ignore essentials / followers", "Ignorar essenciais / seguidores", "Ignorar esenciales / seguidores"), "SoftTarget", "LockIgnoreEssential", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
+    add({ 1, kFloat, Tr("Lock range", "Alcance do lock", "Alcance del lock"), "SoftTarget", "LockRange", 200.0000f, 8000.0000f, 100.0000f, 2000.0000f, "%.0f", nullptr, 0, kActNone }, 0);
+    add({ 1, kFloat, Tr("Acquire angle", "Angulo de captura", "Angulo de captura"), "SoftTarget", "LockAcquireDegrees", 5.0000f, 90.0000f, 1.0000f, 30.0000f, "%.0f deg", nullptr, 0, kActNone }, 0);
+    add({ 1, kToggle, Tr("Require line of sight", "Exigir linha de visao", "Exigir linea de vision"), "SoftTarget", "RequireLineOfSight", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
+    add({ 1, kToggle, Tr("Drop target behind walls", "Largar alvo atras de paredes", "Soltar objetivo tras paredes"), "SoftTarget", "LockWallRule", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
+    add({ 1, kInt, Tr("Time behind wall", "Tempo atras da parede", "Tiempo tras la pared"), "SoftTarget", "LockWallMs", 0, 10000, 100, 2000, "%d ms", nullptr, 0, kActNone }, 0);
+    add({ 1, kInt, Tr("Time out of sight", "Tempo fora da vista", "Tiempo fuera de vista"), "SoftTarget", "LockLoseSightMs", 0, 10000, 100, 3000, "%d ms", nullptr, 0, kActNone }, 0);
+    add({ 1, kToggle, Tr("Lock Sniper (long range)", "Lock Sniper (longa distancia)", "Lock Sniper (larga distancia)"), "SoftTarget", "LockSniper", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
+    add({ 1, kChoice, Tr("Target priority (F)", "Prioridade de alvo (F)", "Prioridad de objetivo (F)"), "SoftTarget", "LockPriority", 0, 3, 1, 0, nullptr, ChoicesLockPriority(), 4, kActNone }, 0);
+    add({ 1, kToggle, Tr("Next target when it dies", "Proximo alvo ao morrer", "Siguiente objetivo al morir"), "SoftTarget", "LockAutoNext", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 1);
+    add({ 1, kToggle, Tr("Mouse flick switches target", "Puxao do rato troca alvo", "Tiron del raton cambia objetivo"), "SoftTarget", "LockFlick", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 1);
+    add({ 1, kToggle, Tr("Dot blinks near losing the target", "Ponto pisca perto de perder o alvo", "Punto parpadea al perder el objetivo"), "SoftTarget", "LockRangeWarn", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 1);
+    add({ 1, kInt, Tr("Warning at (% of range limit)", "Aviso a (% do limite)", "Aviso a (% del limite)"), "SoftTarget", "LockRangeWarnPercent", 50, 99, 1, 85, "%d", nullptr, 0, kActNone }, 1);
+    add({ 1, kToggle, Tr("Auto mode: lock by itself in combat", "Modo auto: travar sozinho em combate", "Modo auto: fijar solo en combate"), "SoftTarget", "LockAutoStart", 0, 1, 1, 0, nullptr, nullptr, 0, kActNone }, 1);
+    add({ 1, kInt, Tr("Auto mode: min time between switches", "Modo auto: tempo minimo entre trocas", "Modo auto: tiempo minimo entre cambios"), "SoftTarget", "LockAutoSwitchGapMs", 300, 10000, 100, 1500, "%d ms", nullptr, 0, kActNone }, 1);
+    add({ 1, kInt, Tr("Auto mode: wait after manual release", "Modo auto: espera depois de largar a mao", "Modo auto: espera tras soltar a mano"), "SoftTarget", "LockAutoReleaseMs", 0, 30000, 500, 3000, "%d ms", nullptr, 0, kActNone }, 1);
+    add({ 1, kInt, Tr("F returns to last target within", "F volta ao ultimo alvo ate", "F vuelve al ultimo objetivo hasta"), "SoftTarget", "LockLastTargetMs", 0, 30000, 500, 3000, "%d ms", nullptr, 0, kActNone }, 1);
+    add({ 1, kChoice, Tr("Camera mode with lock", "Modo da camera com lock", "Modo de camara con lock"), "SoftTarget", "LockViewMode", 0, 2, 1, 2, nullptr, ChoicesViewMode(), 3, kActNone }, 2);
+    add({ 1, kInt, Tr("Soft camera stop when target dies", "Camera suave ao alvo morrer", "Camara suave al morir el objetivo"), "SoftTarget", "LockSoftReleaseMs", 0, 1000, 50, 250, "%d ms", nullptr, 0, kActNone }, 2);
+    add({ 1, kToggle, Tr("Limit camera looking up", "Limitar camera para cima", "Limitar camara hacia arriba"), "SoftTarget", "LockCamLimit", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 1, kFloat, Tr("Upward limit", "Limite para cima", "Limite hacia arriba"), "SoftTarget", "LockCamUpDegrees", 10.0000f, 80.0000f, 1.0000f, 40.0000f, "%.0f deg", nullptr, 0, kActNone }, 2);
+    add({ 1, kToggle, Tr("Camera follows target instantly", "Camera segue o alvo sem atraso", "Camara sigue al objetivo sin retraso"), "SoftTarget", "LockBowInstant", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 1, kToggle, Tr("Center target when drawn", "Centrar alvo ao puxar", "Centrar objetivo al tensar"), "SoftTarget", "BowLockCamera", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 1, kToggle, Tr("Straighter arrow with lock", "Flecha mais reta com lock", "Flecha mas recta con lock"), "SoftTarget", "LockArrowTilt", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 1, kFloat, Tr("Max tilt rate", "Taxa maxima de inclinacao", "Tasa maxima de inclinacion"), "SoftTarget", "BowTiltRate", 0.0000f, 360.0000f, 5.0000f, 60.0000f, "%.0f/s", nullptr, 0, kActNone }, 2);
+    add({ 1, kToggle, Tr("Over-the-shoulder view", "Vista ao ombro", "Vista al hombro"), "SoftTarget", "BowShoulder", 0, 1, 1, 0, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 1, kToggle, Tr("Right shoulder", "Ombro direito", "Hombro derecho"), "SoftTarget", "BowShoulderRight", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 1, kToggle, Tr("Turn toward target on attack", "Girar ao atacar", "Girar al atacar"), "SoftTarget", "TapAssist", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 3);
+    add({ 1, kInt, Tr("Hold assist mode", "Assistencia ao segurar", "Asistencia al mantener"), "SoftTarget", "HoldFaceButton", 0, 3, 1, 3, "%d", nullptr, 0, kActNone }, 3);
+    add({ 1, kToggle, Tr("No auto turn in 1st person", "Sem giro em 1a pessoa", "Sin giro en 1a persona"), "SoftTarget", "NoSoftTargetFirstPerson", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 3);
+    add({ 1, kToggle, Tr("No auto turn with bow", "Sem giro com arco", "Sin giro con arco"), "SoftTarget", "NoSoftTargetBow", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 3);
+    add({ 1, kToggle, Tr("Shot prediction", "Previsao do disparo", "Prediccion del disparo"), "SoftTarget", "PredictEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 3);
+    add({ 1, kFloat, Tr("Prediction strength (%)", "Forca da previsao (%)", "Fuerza de prediccion (%)"), "SoftTarget", "PredictStrength", 0.0000f, 200.0000f, 5.0000f, 100.0000f, "%.0f", nullptr, 0, kActNone }, 3);
+    add({ 2, kToggle, Tr("Directional movement", "Movimento direcional", "Movimiento direccional"), "SoftTarget", "MoveRemap", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
+    add({ 2, kToggle, Tr("Sensors enabled", "Sensores ligados", "Sensores activos"), "SoftTarget", "EnvProbe", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 1);
+    add({ 2, kChoice, Tr("Sensor performance", "Desempenho dos sensores", "Rendimiento de sensores"), "SoftTarget", "EnvPerformance", 0, 2, 1, 2, nullptr, ChoicesPerf(), 3, kActNone }, 1);
+    add({ 2, kFloat, Tr("Detection distance (walk)", "Distancia de deteccao (andar)", "Distancia de deteccion (caminar)"), "SoftTarget", "EnvWalkDistance", 80.0000f, 600.0000f, 10.0000f, 230.0000f, "%.0f", nullptr, 0, kActNone }, 1);
+    add({ 2, kFloat, Tr("Detection distance (run)", "Distancia de deteccao (correr)", "Distancia de deteccion (correr)"), "SoftTarget", "EnvSprintDistance", 80.0000f, 600.0000f, 10.0000f, 330.0000f, "%.0f", nullptr, 0, kActNone }, 1);
+    add({ 2, kToggle, Tr("Beam rail", "Trilho da viga", "Riel de viga"), "SoftTarget", "BeamRail", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 2, kToggle, Tr("Beam assist", "Assistencia na viga", "Asistencia en viga"), "SoftTarget", "BeamAssist", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 2, kInt, Tr("Beam rail max tilt", "Inclinacao maxima do trilho", "Inclinacion maxima del riel"), "SoftTarget", "BeamRailMaxDegrees", 3, 20, 1, 14, "%d deg", nullptr, 0, kActNone }, 2);
+    add({ 2, kInt, Tr("Beam rail smoothing", "Suavizacao do trilho", "Suavizado del riel"), "SoftTarget", "BeamRailSmoothMs", 100, 1500, 50, 250, "%d ms", nullptr, 0, kActNone }, 2);
+    add({ 2, kToggle, Tr("Slow down at beam end", "Abrandar no fim da viga", "Frenar al final de la viga"), "SoftTarget", "BeamEndSlow", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 2, kToggle, Tr("Align when jumping to a beam", "Alinhar ao saltar para viga", "Alinear al saltar a viga"), "SoftTarget", "BeamJumpAlign", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 2);
+    add({ 2, kToggle, Tr("Edge zone animations", "Animacoes de borda", "Animaciones de borde"), "SoftTarget", "EdgeZone", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 3);
+    add({ 2, kToggle, Tr("Edge guard", "Guarda de borda", "Guarda de borde"), "SoftTarget", "EdgeGuard", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 3);
+    add({ 2, kInt, Tr("Edge guard release time", "Tempo para soltar a guarda de borda", "Tiempo para soltar la guarda de borde"), "SoftTarget", "EdgeReleaseMs", 100, 3000, 50, 400, "%d ms", nullptr, 0, kActNone }, 3);
+    add({ 2, kInt, Tr("Minimum drop", "Queda minima", "Caida minima"), "SoftTarget", "EdgeDropMin", 20, 500, 10, 60, "%d", nullptr, 0, kActNone }, 3);
+    add({ 2, kInt, Tr("Wall lean delay", "Atraso do Wall Lean", "Retraso del Wall Lean"), "SoftTarget", "WallLeanDelayMs", 0, 10000, 100, 2500, "%d ms", nullptr, 0, kActNone }, 3);
+    add({ 2, kToggle, Tr("Obstacle jump", "Salto de obstaculo", "Salto de obstaculo"), "SoftTarget", "EnvJumpObstacle", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 3);
+    add({ 2, kToggle, Tr("Higher jump over obstacles", "Salto mais alto com obstaculo", "Salto mas alto con obstaculo"), "SoftTarget", "ObstacleJumpBonus", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 3);
+    add({ 2, kChoice, Tr("Keytrace mask (restart)", "Mascara Keytrace (reiniciar)", "Mascara Keytrace (reiniciar)"), "SoftTarget", "KeytraceMode", 0, 2, 1, 2, nullptr, ChoicesKeytrace(), 3, kActNone }, 4);
+    add({ 3, kToggle, Tr("Dot on lock target", "Ponto no alvo do lock", "Punto en el objetivo del lock"), "SoftTarget", "DotLock", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
+    add({ 3, kToggle, Tr("Dot on SoftTarget enemy", "Ponto no inimigo do SoftTarget", "Punto en el enemigo de SoftTarget"), "SoftTarget", "DotSoftTarget", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
+    add({ 3, kChoice, Tr("Skin", "Aspeto", "Aspecto"), "SoftTarget", "DotSkin", 0, 3, 1, 3, nullptr, ChoicesDotSkin(), 4, kActNone }, 0);
+    add({ 3, kFloat, Tr("Size (%)", "Tamanho (%)", "Tamano (%)"), "SoftTarget", "DotSize", 20.0000f, 300.0000f, 5.0000f, 100.0000f, "%.0f", nullptr, 0, kActNone }, 0);
+    add({ 3, kChoice, Tr("Color", "Cor", "Color"), "SoftTarget", "DotColor", 0, 5, 1, 0, nullptr, ChoicesDotColor(), 6, kActNone }, 0);
+    add({ 3, kFloat, Tr("Opacity (%)", "Opacidade (%)", "Opacidad (%)"), "SoftTarget", "DotOpacity", 10.0000f, 100.0000f, 5.0000f, 100.0000f, "%.0f", nullptr, 0, kActNone }, 0);
+    return list;
+}
 
-		list.push_back({ 0, kChoice, Tr("Language", "Idioma", "Idioma"), "SoftTarget", "Language", 0, 2, 1, 0, nullptr, ChoicesLanguage(), 3, kActNone });
-		list.push_back({ 0, kToggle, Tr("Mod enabled", "Mod ativo", "Mod activo"), "SoftTarget", "Enabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 0, kToggle, Tr("FreeCam", "FreeCam", "FreeCam"), "SoftTarget", "FreeCamEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 0, kToggle, Tr("SoftTarget (auto turn on attack)", "SoftTarget (giro ao atacar)", "SoftTarget (giro al atacar)"), "SoftTarget", "SoftTargetEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 0, kToggle, Tr("Lock-on enabled", "Lock-on ativo", "Lock-on activo"), "SoftTarget", "LockEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 0, kToggle, Tr("Hostile targets only", "So inimigos", "Solo enemigos"), "SoftTarget", "LockHostileOnly", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 0, kToggle, Tr("Ignore essentials / followers", "Ignorar essenciais / seguidores", "Ignorar esenciales / seguidores"), "SoftTarget", "LockIgnoreEssential", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 0, kToggle, Tr("Lock while mounted", "Lock a cavalo", "Lock a caballo"), "SoftTarget", "LockMounted", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 1, kChoice, Tr("Camera mode with lock", "Modo da camera com lock", "Modo de camara con lock"), "SoftTarget", "LockViewMode", 0, 2, 1, 2, nullptr, ChoicesViewMode(), 3, kActNone });
-		list.push_back({ 1, kFloat, Tr("Lock range", "Alcance do lock", "Alcance del lock"), "SoftTarget", "LockRange", 200.0000f, 8000.0000f, 100.0000f, 2000.0000f, "%.0f", nullptr, 0, kActNone });
-		list.push_back({ 1, kFloat, Tr("Acquire angle", "Angulo de captura", "Angulo de captura"), "SoftTarget", "LockAcquireDegrees", 5.0000f, 90.0000f, 1.0000f, 30.0000f, "%.0f deg", nullptr, 0, kActNone });
-		list.push_back({ 1, kToggle, Tr("Require line of sight", "Exigir linha de visao", "Exigir linea de vision"), "SoftTarget", "RequireLineOfSight", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 1, kToggle, Tr("Drop target behind walls", "Largar alvo atras de paredes", "Soltar objetivo tras paredes"), "SoftTarget", "LockWallRule", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 1, kInt, Tr("Time behind wall", "Tempo atras da parede", "Tiempo tras la pared"), "SoftTarget", "LockWallMs", 0, 10000, 100, 2000, "%d ms", nullptr, 0, kActNone });
-		list.push_back({ 1, kInt, Tr("Time out of sight", "Tempo fora da vista", "Tiempo fuera de vista"), "SoftTarget", "LockLoseSightMs", 0, 10000, 100, 3000, "%d ms", nullptr, 0, kActNone });
-		list.push_back({ 1, kToggle, Tr("Next target when it dies", "Proximo alvo ao morrer", "Siguiente objetivo al morir"), "SoftTarget", "LockAutoNext", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 1, kChoice, Tr("Target priority (F)", "Prioridade de alvo (F)", "Prioridad de objetivo (F)"), "SoftTarget", "LockPriority", 0, 3, 1, 0, nullptr, ChoicesLockPriority(), 4, kActNone });
-		list.push_back({ 1, kToggle, Tr("Auto mode: lock by itself in combat", "Modo auto: travar sozinho em combate", "Modo auto: fijar solo en combate"), "SoftTarget", "LockAutoStart", 0, 1, 1, 0, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 1, kInt, Tr("Auto mode: min time between switches", "Modo auto: tempo minimo entre trocas", "Modo auto: tiempo minimo entre cambios"), "SoftTarget", "LockAutoSwitchGapMs", 300, 10000, 100, 1500, "%d ms", nullptr, 0, kActNone });
-		list.push_back({ 1, kInt, Tr("Auto mode: wait after manual release", "Modo auto: espera depois de largar a mao", "Modo auto: espera tras soltar a mano"), "SoftTarget", "LockAutoReleaseMs", 0, 30000, 500, 3000, "%d ms", nullptr, 0, kActNone });
-		list.push_back({ 1, kInt, Tr("F returns to last target within", "F volta ao ultimo alvo ate", "F vuelve al ultimo objetivo hasta"), "SoftTarget", "LockLastTargetMs", 0, 30000, 500, 3000, "%d ms", nullptr, 0, kActNone });
-		list.push_back({ 1, kInt, Tr("Soft camera stop when target dies", "Camera suave ao alvo morrer", "Camara suave al morir el objetivo"), "SoftTarget", "LockSoftReleaseMs", 0, 1000, 50, 250, "%d ms", nullptr, 0, kActNone });
-		list.push_back({ 1, kToggle, Tr("Dot blinks near losing the target", "Ponto pisca perto de perder o alvo", "Punto parpadea al perder el objetivo"), "SoftTarget", "LockRangeWarn", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 1, kInt, Tr("Warning at (% of range limit)", "Aviso a (% do limite)", "Aviso a (% del limite)"), "SoftTarget", "LockRangeWarnPercent", 50, 99, 1, 85, "%d", nullptr, 0, kActNone });
-		list.push_back({ 1, kToggle, Tr("Mouse flick switches target", "Puxao do rato troca alvo", "Tiron del raton cambia objetivo"), "SoftTarget", "LockFlick", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 1, kToggle, Tr("Lock Sniper (long range)", "Lock Sniper (longa distancia)", "Lock Sniper (larga distancia)"), "SoftTarget", "LockSniper", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 1, kToggle, Tr("Shot prediction", "Previsao do disparo", "Prediccion del disparo"), "SoftTarget", "PredictEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 1, kFloat, Tr("Prediction strength (%)", "Forca da previsao (%)", "Fuerza de prediccion (%)"), "SoftTarget", "PredictStrength", 0.0000f, 200.0000f, 5.0000f, 100.0000f, "%.0f", nullptr, 0, kActNone });
-		list.push_back({ 1, kToggle, Tr("Limit camera looking up", "Limitar camera para cima", "Limitar camara hacia arriba"), "SoftTarget", "LockCamLimit", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 1, kFloat, Tr("Upward limit", "Limite para cima", "Limite hacia arriba"), "SoftTarget", "LockCamUpDegrees", 10.0000f, 80.0000f, 1.0000f, 40.0000f, "%.0f deg", nullptr, 0, kActNone });
-		list.push_back({ 1, kToggle, Tr("No auto turn in 1st person", "Sem giro em 1a pessoa", "Sin giro en 1a persona"), "SoftTarget", "NoSoftTargetFirstPerson", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 2, kToggle, Tr("Camera follows target instantly", "Camera segue o alvo sem atraso", "Camara sigue al objetivo sin retraso"), "SoftTarget", "LockBowInstant", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 2, kToggle, Tr("Center target when drawn", "Centrar alvo ao puxar", "Centrar objetivo al tensar"), "SoftTarget", "BowLockCamera", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 2, kToggle, Tr("Straighter arrow with lock", "Flecha mais reta com lock", "Flecha mas recta con lock"), "SoftTarget", "LockArrowTilt", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 2, kFloat, Tr("Max tilt rate", "Taxa maxima de inclinacao", "Tasa maxima de inclinacion"), "SoftTarget", "BowTiltRate", 0.0000f, 360.0000f, 5.0000f, 60.0000f, "%.0f/s", nullptr, 0, kActNone });
-		list.push_back({ 2, kToggle, Tr("No auto turn with bow", "Sem giro com arco", "Sin giro con arco"), "SoftTarget", "NoSoftTargetBow", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 2, kToggle, Tr("Over-the-shoulder view", "Vista ao ombro", "Vista al hombro"), "SoftTarget", "BowShoulder", 0, 1, 1, 0, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 2, kToggle, Tr("Right shoulder", "Ombro direito", "Hombro derecho"), "SoftTarget", "BowShoulderRight", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 3, kToggle, Tr("Sensors enabled", "Sensores ligados", "Sensores activos"), "SoftTarget", "EnvProbe", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 3, kChoice, Tr("Sensor performance", "Desempenho dos sensores", "Rendimiento de sensores"), "SoftTarget", "EnvPerformance", 0, 2, 1, 2, nullptr, ChoicesPerf(), 3, kActNone });
-		list.push_back({ 3, kToggle, Tr("Beam rail", "Trilho da viga", "Riel de viga"), "SoftTarget", "BeamRail", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 3, kToggle, Tr("Beam assist", "Assistencia na viga", "Asistencia en viga"), "SoftTarget", "BeamAssist", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 3, kInt, Tr("Beam rail max tilt", "Inclinacao maxima do trilho", "Inclinacion maxima del riel"), "SoftTarget", "BeamRailMaxDegrees", 3, 20, 1, 14, "%d deg", nullptr, 0, kActNone });
-		list.push_back({ 3, kInt, Tr("Beam rail smoothing", "Suavizacao do trilho", "Suavizado del riel"), "SoftTarget", "BeamRailSmoothMs", 100, 1500, 50, 250, "%d ms", nullptr, 0, kActNone });
-		list.push_back({ 3, kToggle, Tr("Slow down at beam end", "Abrandar no fim da viga", "Frenar al final de la viga"), "SoftTarget", "BeamEndSlow", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 3, kToggle, Tr("Align when jumping to a beam", "Alinhar ao saltar para viga", "Alinear al saltar a viga"), "SoftTarget", "BeamJumpAlign", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 3, kToggle, Tr("Edge zone animations", "Animacoes de borda", "Animaciones de borde"), "SoftTarget", "EdgeZone", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 3, kToggle, Tr("Edge guard", "Guarda de borda", "Guarda de borde"), "SoftTarget", "EdgeGuard", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 3, kInt, Tr("Edge guard release time", "Tempo para soltar a guarda de borda", "Tiempo para soltar la guarda de borde"), "SoftTarget", "EdgeReleaseMs", 100, 3000, 50, 400, "%d ms", nullptr, 0, kActNone });
-		list.push_back({ 3, kInt, Tr("Minimum drop", "Queda minima", "Caida minima"), "SoftTarget", "EdgeDropMin", 20, 500, 10, 60, "%d", nullptr, 0, kActNone });
-		list.push_back({ 3, kInt, Tr("Wall lean delay", "Atraso do Wall Lean", "Retraso del Wall Lean"), "SoftTarget", "WallLeanDelayMs", 0, 10000, 100, 2500, "%d ms", nullptr, 0, kActNone });
-		list.push_back({ 3, kToggle, Tr("Obstacle jump", "Salto de obstaculo", "Salto de obstaculo"), "SoftTarget", "EnvJumpObstacle", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 3, kToggle, Tr("Higher jump over obstacles", "Salto mais alto com obstaculo", "Salto mas alto con obstaculo"), "SoftTarget", "ObstacleJumpBonus", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 3, kFloat, Tr("Detection distance (walk)", "Distancia de deteccao (andar)", "Distancia de deteccion (caminar)"), "SoftTarget", "EnvWalkDistance", 80.0000f, 600.0000f, 10.0000f, 230.0000f, "%.0f", nullptr, 0, kActNone });
-		list.push_back({ 3, kFloat, Tr("Detection distance (run)", "Distancia de deteccao (correr)", "Distancia de deteccion (correr)"), "SoftTarget", "EnvSprintDistance", 80.0000f, 600.0000f, 10.0000f, 330.0000f, "%.0f", nullptr, 0, kActNone });
-		list.push_back({ 3, kChoice, Tr("Keytrace mask (restart)", "Mascara Keytrace (reiniciar)", "Mascara Keytrace (reiniciar)"), "SoftTarget", "KeytraceMode", 0, 2, 1, 2, nullptr, ChoicesKeytrace(), 3, kActNone });
-		list.push_back({ 4, kToggle, Tr("Dot on lock target", "Ponto no alvo do lock", "Punto en el objetivo del lock"), "SoftTarget", "DotLock", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 4, kToggle, Tr("Dot on SoftTarget enemy", "Ponto no inimigo do SoftTarget", "Punto en el enemigo de SoftTarget"), "SoftTarget", "DotSoftTarget", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 4, kChoice, Tr("Skin", "Aspeto", "Aspecto"), "SoftTarget", "DotSkin", 0, 3, 1, 3, nullptr, ChoicesDotSkin(), 4, kActNone });
-		list.push_back({ 4, kFloat, Tr("Size (%)", "Tamanho (%)", "Tamano (%)"), "SoftTarget", "DotSize", 20.0000f, 300.0000f, 5.0000f, 100.0000f, "%.0f", nullptr, 0, kActNone });
-		list.push_back({ 4, kChoice, Tr("Color", "Cor", "Color"), "SoftTarget", "DotColor", 0, 5, 1, 0, nullptr, ChoicesDotColor(), 6, kActNone });
-		list.push_back({ 4, kFloat, Tr("Opacity (%)", "Opacidade (%)", "Opacidad (%)"), "SoftTarget", "DotOpacity", 10.0000f, 100.0000f, 5.0000f, 100.0000f, "%.0f", nullptr, 0, kActNone });
-		list.push_back({ 5, kToggle, Tr("Detailed log", "Log detalhado", "Log detallado"), "SoftTarget", "Verbose", 0, 1, 1, 0, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 5, kToggle, Tr("Frame time in log", "Tempo de frame no log", "Tiempo de frame en log"), "SoftTarget", "FrameTimeLog", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 5, kToggle, Tr("Condition table hook (restart)", "Desvio da tabela de condicoes (reiniciar)", "Desvio de la tabla de condiciones (reiniciar)"), "SoftTarget", "HookConditionTable", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 5, kToggle, Tr("Preload dot (restart)", "Pre-carregar ponto (reiniciar)", "Precargar punto (reiniciar)"), "SoftTarget", "DotPrewarm", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 5, kToggle, Tr("Talk to Coeus / LockOn (restart)", "Falar com Coeus / LockOn (reiniciar)", "Hablar con Coeus / LockOn (reiniciar)"), "SoftTarget", "ExternalLink", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 0, kAction, Tr("Repair / hand control back to the game", "Reparar / devolver o controlo ao jogo", "Reparar / devolver el control al juego"), "", "", 0, 0, 0, 0, nullptr, nullptr, 0, kActRecover });
-		list.push_back({ 5, kAction, Tr("Reset INI defaults (all menu options)", "Repor padroes do INI (opcoes do menu)", "Restablecer INI (opciones del menu)"), "", "", 0, 0, 0, 0, nullptr, nullptr, 0, kActReset });
-
-		// Separate the existing settings by function before adding integration options.
-		for(size_t i = 0; i < list.size(); ++i)
-		{
-			MenuItem & it = list[i];
-			if(it.tab == 0)
-			{
-				if(strcmp(it.key, "FreeCamEnabled") == 0) it.tab = 2;
-				else if(strcmp(it.key, "SoftTargetEnabled") == 0 || strncmp(it.key, "Lock", 4) == 0) it.tab = 1;
-			}
-			else if(it.tab == 2) it.tab = 3;
-			else if(it.tab == 3) it.tab = 4;
-			else if(it.tab == 4) it.tab = 5;
-			else if(it.tab == 5) it.tab = 6;
-		}
-		list.push_back({ 1, kToggle, Tr("Turn toward target on attack", "Girar ao atacar", "Girar al atacar"), "SoftTarget", "TapAssist", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 1, kInt, Tr("Hold assist mode", "Assistencia ao segurar", "Asistencia al mantener"), "SoftTarget", "HoldFaceButton", 0, 3, 1, 3, "%d", nullptr, 0, kActNone });
-		list.push_back({ 2, kToggle, Tr("Directional movement", "Movimento direcional", "Movimiento direccional"), "SoftTarget", "MoveRemap", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 7, kBind, Tr("Lock key", "Tecla do lock", "Tecla del lock"), "SoftTarget", "LockKey", 0, 260, 1, 33, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 7, kBind, Tr("Switch target key", "Tecla de trocar alvo", "Tecla de cambiar objetivo"), "SoftTarget", "LockSwitchKey", 0, 260, 1, 258, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 7, kBind, Tr("Free look key", "Tecla de olhar livre", "Tecla de mirada libre"), "SoftTarget", "LockFreeLookKey", 0, 255, 1, 42, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 7, kBind, Tr("Movement learning key (Shift + key)", "Aprender movimento (Shift + tecla)", "Aprender movimiento (Shift + tecla)"), "SoftTarget", "MoveLearnKey", 0, 255, 1, 68, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 7, kBind, Tr("Aim adjustment up", "Ajustar mira para cima", "Ajustar mira arriba"), "SoftTarget", "AimAdjustUpKey", 0, 255, 1, 201, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 7, kBind, Tr("Aim adjustment down", "Ajustar mira para baixo", "Ajustar mira abajo"), "SoftTarget", "AimAdjustDownKey", 0, 255, 1, 209, nullptr, nullptr, 0, kActNone });
-		list.push_back({ 7, kBind, Tr("Switch camera shoulder", "Trocar ombro da camera", "Cambiar hombro de camara"), "SoftTarget", "BowShoulderSwapKey", 0, 255, 1, 18, nullptr, nullptr, 0, kActNone });
-		// Organize both the hosted page and the standalone renderer from one list.
-		for(MenuItem & item : list)
-		{
-			const int oldTab = item.tab;
-			if(oldTab == 6) item.tab = 6;
-			else if(oldTab == 7) item.tab = 5;
-			else if(oldTab == 3) item.tab = 2;
-			else if(oldTab == 5) item.tab = 4;
-			else if(oldTab == 4) item.tab = 3;
-			else if(oldTab == 1 && (!strcmp(item.key, "LockViewMode") ||
-				!strcmp(item.key, "LockCamLimit") || !strcmp(item.key, "LockCamUpDegrees") ||
-				!strcmp(item.key, "LockSoftReleaseMs"))) item.tab = 2;
-		}
-		return list;
-	}
-
-	inline std::vector<int> TabItems(int tab)
+inline std::vector<int> TabItems(int tab)
 	{
 		std::vector<int> out;
 		const std::vector<MenuItem> & all = Items();

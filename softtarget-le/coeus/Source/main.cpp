@@ -16,7 +16,6 @@
 #endif
 extern "C" bool __cdecl DU_TargetOwnsRotation();
 extern "C" bool __cdecl DU_CoeusAllowed();
-extern "C" bool __cdecl DU_GetMoveIntent(float*, float*);
 #include <Psapi.h>
 #include <cstdint>
 #include <cstdarg>
@@ -869,7 +868,7 @@ static const char* kIniPath = "Data\\SKSE\\Plugins\\Coeus.ini";
 
 static bool     gLMEnabled = true;          // hard master on/off
 static bool     gForceDisableLM = false;    // hard manual off from ini
-static bool     gAlwaysForward = false; // Preserve directional input in the embedded module.
+static bool     gAlwaysForward = true;
 static bool     gDecoupleCam = true;
 static bool     gEnableYaw = true;
 static bool     gVerbose = false;
@@ -5417,30 +5416,35 @@ static inline bool IsLegendaryMovementMoveActiveNow(void* data, CameraStateSnaps
     return gLMEnabled && DU_CoeusAllowed() && !gForceDisableLM && !gRuntimeDisableLM;
 }
 
+static volatile LONG gMoveCalls = 0, gMoveAllowed = 0, gMoveYaw = 0, gMoveGate = 0;
+extern "C" void __cdecl DU_CoeusMoveStats(LONG* calls, LONG* allowed, LONG* yaw, LONG* gate)
+{
+    *calls = InterlockedCompareExchange(&gMoveCalls, 0, 0);
+    *allowed = InterlockedCompareExchange(&gMoveAllowed, 0, 0);
+    *yaw = InterlockedCompareExchange(&gMoveYaw, 0, 0);
+    *gate = InterlockedCompareExchange(&gMoveGate, 0, 0);
+}
 static void RewriteMoveVecAndYaw(void* data)
 {
-    if (!data || DU_TargetOwnsRotation()) return;
+    InterlockedIncrement(&gMoveCalls);
+    if (!data) { InterlockedExchange(&gMoveGate, 1); return; }
+    if (DU_TargetOwnsRotation()) { InterlockedExchange(&gMoveGate, 2); return; }
     CameraStateSnapshot camera;
-    if (!IsLegendaryMovementMoveActiveNow(data, &camera) || camera.horse) return;
-    // Use the original intent for yaw while the native remapper owns the
-    // movement vector. Reading that remapped vector here feeds rotation back
-    // into itself, especially on diagonals.
-    float intentX = 0.0f, intentY = 0.0f;
-    if (DU_GetMoveIntent(&intentX, &intentY))
-    {
-        void* tps = IsTPSFresh() ? gLastTPS : nullptr;
-        if (tps && gDecoupleCam && gEnableYaw && EnsureTPSPointersReadable(tps))
-        {
-            Rotate2D(intentX, intentY, *TPS_FreeRotX(tps));
-            ApplyTDMYawFromInput(tps, intentX, intentY);
-        }
-        return;
-    }
+    if (!IsLegendaryMovementMoveActiveNow(data, &camera)) { InterlockedExchange(&gMoveGate, 3); return; }
+    if (camera.horse) { InterlockedExchange(&gMoveGate, 4); return; }
+    InterlockedIncrement(&gMoveAllowed);
     float* x = (float*)((uintptr_t)data + gMoveVecX);
     float* y = (float*)((uintptr_t)data + gMoveVecY);
-    if (!IsReadablePtr(x, sizeof(float) * 2) || !IsFinite(*x) || !IsFinite(*y)) return;
+    if (!IsReadablePtr(x, sizeof(float) * 2) || !IsFinite(*x) || !IsFinite(*y))
+    { InterlockedExchange(&gMoveGate, 5); return; }
     void* tps = IsTPSFresh() ? gLastTPS : nullptr;
-    if (tps && gDecoupleCam && gEnableYaw) ApplyTDMYawFromInput(tps, *x, *y);
+    if (tps && gDecoupleCam && gEnableYaw)
+    {
+        InterlockedIncrement(&gMoveYaw);
+        ApplyTDMYawFromInput(tps, *x, *y);
+        InterlockedExchange(&gMoveGate, 6);
+    }
+    else InterlockedExchange(&gMoveGate, 7);
     if (gAlwaysForward)
     {
         float magnitude = sqrtf(*x * *x + *y * *y);

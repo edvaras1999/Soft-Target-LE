@@ -18,38 +18,32 @@ namespace NordicSettings
     struct PageState
     {
         std::vector<Entry*> entries;
-        std::vector<KhaosUI::Setting> settings[7][2];
-        KhaosUI::Group groups[7][2] = {};
-        KhaosUI::Tab tabs[7] = {};
+        std::vector<KhaosUI::Setting> settings[4][5];
+        KhaosUI::Group groups[4][5] = {};
+        KhaosUI::Tab tabs[4] = {};
         KhaosUI::Page page = {};
         volatile LONG pendingBind = 0;
         volatile LONG bindStarted = 0;
     };
-    inline unsigned GroupFor(const KhaosHost::MenuItem& item)
+    inline const char* GroupTitle(unsigned tab, unsigned group)
     {
-        const char* k = item.key;
-        switch(item.tab)
+        using KhaosHost::Tr;
+        switch(tab * 5 + group)
         {
-        case 1: return !strncmp(k, "LockAuto", 8) || !strncmp(k, "LockFlick", 9) ||
-                       !strncmp(k, "LockRangeWarn", 13) || !strcmp(k, "LockPriority");
-        case 2: return !strncmp(k, "Bow", 3) || !strncmp(k, "LockBow", 7) ||
-                       !strncmp(k, "NoSoftTargetBow", 15) || !strncmp(k, "LockArrow", 9);
-        case 3: return !strncmp(k, "Edge", 4) || !strncmp(k, "Wall", 4) ||
-                       !strncmp(k, "EnvJump", 7) || !strcmp(k, "ObstacleJumpBonus");
-        case 5: return item.kind == KhaosHost::kBind && !strcmp(k, "MoveLearnKey");
-        case 6: return item.kind == KhaosHost::kAction;
-        default: return 0;
+        case 0: return Tr("Profile", "Perfil", "Perfil");
+        case 1: return Tr("Input bindings", "Controlos", "Controles");
+        case 2: return Tr("Diagnostics", "Diagnostico", "Diagnostico");
+        case 5: return Tr("Target selection", "Selecao de alvo", "Seleccion de objetivo");
+        case 6: return Tr("Target switching", "Troca de alvo", "Cambio de objetivo");
+        case 7: return Tr("Camera and aim", "Camara e mira", "Camara y punteria");
+        case 8: return "SoftTarget";
+        case 10: return "FreeCam";
+        case 11: return "RaySense";
+        case 12: return Tr("Beams", "Vigas", "Vigas");
+        case 13: return Tr("Edges and obstacles", "Bordas e obstaculos", "Bordes y obstaculos");
+        case 14: return Tr("Animation conditions", "Condicoes de animacao", "Condiciones de animacion");
+        default: return Tr("Indicators", "Indicadores", "Indicadores");
         }
-    }
-    inline const char* GroupTitle(unsigned tab, unsigned col)
-    {
-        static const char* titles[7][2] = {
-            {"General", "Actions"}, {"Target selection", "Switching"},
-            {"Camera and movement", "Bow camera"}, {"Beams and sensors", "Edges and obstacles"},
-            {"Indicators", "Indicators"}, {"Key bindings", "Movement calibration"},
-            {"Logging and hooks", "Maintenance"}
-        };
-        return titles[tab][col];
     }
     inline LONG Bits(float value)
     {
@@ -75,12 +69,12 @@ namespace NordicSettings
             const auto& items = KhaosHost::Items();
             for(const auto& item : items)
             {
-                if(item.tab < 0 || item.tab >= 7) continue;
+                if(item.tab < 0 || item.tab >= 4 || item.group < 0 || item.group >= 5) continue;
                 const unsigned id = static_cast<unsigned>(state.entries.size());
                 Entry* entry = new Entry(item);
                 entry->bits = Bits(item.defV);
                 state.entries.push_back(entry);
-                const unsigned column = GroupFor(item);
+                const unsigned group = static_cast<unsigned>(item.group);
                 KhaosUI::Setting setting = { id, item.label, KhaosUI::Check };
                 if(item.kind == KhaosHost::kAction || item.kind == KhaosHost::kBind) setting.kind = KhaosUI::Action;
                 else if(item.kind == KhaosHost::kChoice && item.choices && item.choiceCount > 0)
@@ -95,24 +89,24 @@ namespace NordicSettings
                     setting.minimum = item.minV;
                     setting.maximum = item.maxV;
                 }
-                state.settings[item.tab][column].push_back(setting);
+                state.settings[item.tab][group].push_back(setting);
             }
-            for(unsigned tab = 0; tab < 7; ++tab)
+            for(unsigned tab = 0; tab < 4; ++tab)
             {
                 unsigned count = 0;
-                for(unsigned col = 0; col < 2; ++col)
+                for(unsigned group = 0; group < 5; ++group)
                 {
-                    const auto& values = state.settings[tab][col];
+                    const auto& values = state.settings[tab][group];
                     if(values.empty()) continue;
                     state.groups[tab][count++] = {
-                        GroupTitle(tab, col),
-                        values.data(), static_cast<unsigned>(values.size()), col
+                        GroupTitle(tab, group),
+                        values.data(), static_cast<unsigned>(values.size()), group % 2
                     };
                 }
                 state.tabs[tab] = { KhaosHost::TabName(tab), state.groups[tab], count };
             }
             state.page = { 1, sizeof(KhaosUI::Page), "Dragonborn Unleashed",
-                "0.4.0-dev", state.tabs, 7, Read, Write };
+                "0.4.1-dev", state.tabs, 4, Read, Write };
             return true;
         }();
         (void)initialized;
@@ -174,7 +168,30 @@ namespace NordicSettings
     inline void Refresh()
     {
         if(!g_iniPath[0]) return;
-        for(Entry* entry : State().entries)
+        PageState& state = State();
+        const auto& items = KhaosHost::Items();
+        unsigned offsets[4][5] = {};
+        if(items.size() == state.entries.size())
+        {
+            for(unsigned i = 0; i < items.size(); ++i)
+            {
+                Entry* entry = state.entries[i];
+                entry->item = items[i];
+                const auto& item = entry->item;
+                auto& setting = state.settings[item.tab][item.group][offsets[item.tab][item.group]++];
+                setting.label = item.label;
+                if(setting.kind == KhaosUI::Choice) setting.choices = item.choices;
+            }
+            for(unsigned tab = 0; tab < 4; ++tab)
+            {
+                state.tabs[tab].title = KhaosHost::TabName(tab);
+                unsigned index = 0;
+                for(unsigned group = 0; group < 5; ++group)
+                    if(!state.settings[tab][group].empty())
+                        state.groups[tab][index++].title = GroupTitle(tab, group);
+            }
+        }
+        for(Entry* entry : state.entries)
         {
             if(entry->item.kind == KhaosHost::kAction ||
                InterlockedCompareExchange(&entry->dirty, 0, 0)) continue;

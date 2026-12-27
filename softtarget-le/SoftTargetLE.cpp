@@ -31,6 +31,7 @@
 #include "Engine.h"
 #include "KhaosHost.h"
 extern "C" bool __cdecl DU_StartCoeus();
+extern "C" void __cdecl DU_CoeusMoveStats(LONG*, LONG*, LONG*, LONG*);
 
 namespace NordicSettings { void Flush(); void Refresh(); bool CaptureKey(unsigned device, unsigned code); }
 
@@ -6408,7 +6409,9 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 				static DWORD lastIniTry = 0;
 				if(now - lastIniTry > 2000) { lastIniTry = now; MvLoadSaved(); }
 			}
-			g_mvWant = (remapOn && !(viewCtl && (softFP || bowDrawing)) && !suppress && g_moveHeld) ? 1 : 0;
+			// The target-facing remapper owns the vector only while targeting.
+			// FreeCam owns normal directional movement through its own hooks.
+			g_mvWant = (remapOn && !(viewCtl && (softFP || bowDrawing)) && g_active && !suppress && g_moveHeld) ? 1 : 0;
 			g_mvWantTick = now;
 			// Camera ao ombro com o arco (os dois perfis).
 			{
@@ -6935,6 +6938,16 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 		const DWORD now = GetTickCount();
 		if(now - g_lastProbe < 500) return;
 		g_lastProbe = now;
+		static DWORD lastMoveStats = 0;
+		if(now - lastMoveStats >= 2000)
+		{
+			lastMoveStats = now;
+			LONG calls = 0, allowed = 0, yaw = 0, gate = 0;
+			DU_CoeusMoveStats(&calls, &allowed, &yaw, &gate);
+			_MESSAGE("freecam-input: calls=%ld allowed=%ld yawAttempts=%ld gate=%ld profile=%d target=%d remap=%d vector=%d keys=%d%d%d%d",
+				calls, allowed, yaw, gate, g_cfg.freeCamEnabled, (int)g_active, (int)g_mvWant,
+				(int)g_mvFound, (int)g_kFwd, (int)g_kBack, (int)g_kLeft, (int)g_kRight);
+		}
 
 		PlayerCharacter * player = Engine::Player();
 		PlayerCamera * cam = PlayerCamera::GetSingleton();
@@ -7324,14 +7337,6 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 
 extern "C"
 {
-bool __cdecl DU_GetMoveIntent(float * x, float * y)
-{
-	if(!x || !y || !g_mvWant || g_active || !g_moveHeld ||
-	   (DWORD)(GetTickCount() - g_mvWantTick) > 120) return false;
-	*x = (g_kRight ? 1.0f : 0.0f) - (g_kLeft ? 1.0f : 0.0f);
-	*y = (g_kFwd ? 1.0f : 0.0f) - (g_kBack ? 1.0f : 0.0f);
-	return *x != 0.0f || *y != 0.0f;
-}
 bool __cdecl DU_TargetOwnsRotation()
 {
     return g_lockOwn || g_active || g_menuGate || !g_gameLive;
