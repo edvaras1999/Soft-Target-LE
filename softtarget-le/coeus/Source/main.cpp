@@ -16,6 +16,7 @@
 #endif
 extern "C" bool __cdecl DU_TargetOwnsRotation();
 extern "C" bool __cdecl DU_CoeusAllowed();
+extern "C" void __cdecl DU_ReadMoveInput(float*, float*, bool*);
 #include <Psapi.h>
 #include <cstdint>
 #include <cstdarg>
@@ -3158,28 +3159,8 @@ static inline void NormalizeMove2D(float& x, float& y)
 
 static inline void BuildCurrentMoveInput(float& outX, float& outY, bool* outUsedDigital = nullptr)
 {
-    outX = gAnalogMoveX;
-    outY = gAnalogMoveY;
-
-    if (outUsedDigital)
-        *outUsedDigital = false;
-
-    // TDM-style idea: prefer analog when active; otherwise rebuild the vector
-    // from the currently held digital directions instead of trusting the last
-    // single button event processed by vanilla.
-    float amag = sqrtf(outX * outX + outY * outY);
-    if (IsFinite(amag) && amag >= 0.001f)
-        return;
-
-    outX = 0.0f;
-    outY = 0.0f;
-    if (gLeftHeld) outX -= 1.0f;
-    if (gRightHeld) outX += 1.0f;
-    if (gBackHeld) outY -= 1.0f;
-    if (gForwardHeld) outY += 1.0f;
-
-    if (outUsedDigital)
-        *outUsedDigital = (fabsf(outX) > 0.001f || fabsf(outY) > 0.001f);
+    // The host owns input; the embedded camera module has no input receiver.
+    DU_ReadMoveInput(&outX, &outY, outUsedDigital);
 }
 
 static bool PatchTKPluginSamplerAxis0B(bool enable);

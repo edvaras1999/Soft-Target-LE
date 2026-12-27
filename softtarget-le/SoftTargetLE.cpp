@@ -29,7 +29,6 @@
 #include "skse/ScaleformCallbacks.h"
 #include "Log.h"
 #include "Engine.h"
-#include "MountedMovement.h"
 #include "KhaosHost.h"
 extern "C" bool __cdecl DU_StartCoeus();
 extern "C" void __cdecl DU_CoeusMoveStats(LONG*, LONG*, LONG*, LONG*);
@@ -74,7 +73,6 @@ namespace
 	// ------------------------------------------------------------------ afinacoes (.ini)
 	struct Config
 	{
-		int		horseMountSwimFix;
 		
 		int		enabled;		// 1 = ligado
 		int		logOnly;		// 1 = so escreve no log, nao vira o personagem
@@ -282,7 +280,6 @@ namespace
 	struct Opt { const char * key; char type; void * ptr; float def; };
 	Opt g_opts[] =
 	{
-		{ "HorseMountSwimFix", 'i', &g_cfg.horseMountSwimFix, 1.0f },
 		{ "Enabled",				'i', &g_cfg.enabled,			1.0f },
 		{ "LogOnly",				'i', &g_cfg.logOnly,			0.0f },
 		{ "Verbose",				'i', &g_cfg.verbose,			0.0f },
@@ -1675,6 +1672,44 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 	// ------------------------------------------------------------------ botoes
 	bool	g_holdLeft = false, g_holdRight = false, g_holdExtra = false;
 	bool	g_kFwd = false, g_kBack = false, g_kLeft = false, g_kRight = false;
+	// The game input receiver owns the snapshot read by the camera module.
+	volatile LONG g_moveKeys = 0, g_moveStickX = 0, g_moveStickY = 0;
+	void ResetMoveSnapshot()
+	{
+		InterlockedExchange(&g_moveKeys, 0);
+		InterlockedExchange(&g_moveStickX, 0);
+		InterlockedExchange(&g_moveStickY, 0);
+	}
+	void SetMoveKey(LONG bit, bool held)
+	{
+		LONG before, after;
+		do {
+			before = InterlockedCompareExchange(&g_moveKeys, 0, 0);
+			after = held ? (before | bit) : (before & ~bit);
+		} while(InterlockedCompareExchange(&g_moveKeys, after, before) != before);
+	}
+	void SetMoveStick(float x, float y)
+	{
+		if(!_finite(x) || !_finite(y)) { x = 0; y = 0; }
+		LONG bx, by;
+		memcpy(&bx, &x, sizeof(bx)); memcpy(&by, &y, sizeof(by));
+		InterlockedExchange(&g_moveStickX, bx);
+		InterlockedExchange(&g_moveStickY, by);
+	}
+	void ReadMoveSnapshot(float* x, float* y, bool* digital)
+	{
+		const LONG keys = InterlockedCompareExchange(&g_moveKeys, 0, 0);
+		if(digital) *digital = keys != 0;
+		if(keys)
+		{
+			*x = ((keys & 8) ? 1.0f : 0.0f) - ((keys & 4) ? 1.0f : 0.0f);
+			*y = ((keys & 1) ? 1.0f : 0.0f) - ((keys & 2) ? 1.0f : 0.0f);
+			return;
+		}
+		const LONG bx = InterlockedCompareExchange(&g_moveStickX, 0, 0);
+		const LONG by = InterlockedCompareExchange(&g_moveStickY, 0, 0);
+		memcpy(x, &bx, sizeof(bx)); memcpy(y, &by, sizeof(by));
+	}
 	DWORD	g_lastHoldEvent = 0;
 	DWORD	g_lastScan = 0;
 
@@ -2055,6 +2090,7 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 	// v0.30.0: chamado quando o estado de menu muda (abre/fecha)
 	void MenuEdge(bool opened)
 	{
+		if(opened) ResetMoveSnapshot();
 		g_frozen = (opened && g_cfg.menuFreeze) ? 1 : 0;
 		static int s_log = 0;
 		if(s_log < 300)
@@ -7099,6 +7135,8 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 				{
 					if(!DeviceAllows(2)) continue;
 					g_padTick = GetTickCount();
+					if(*(UInt32 *)((UInt8 *)e + 0x14) == 0x0B && !g_menuGate)
+						SetMoveStick(*(float *)((UInt8 *)e + 0x18), *(float *)((UInt8 *)e + 0x1C));
 					if(*(UInt32 *)((UInt8 *)e + 0x14) == 0x0C)			// analogico direito
 					{
 						const float sx = *(float *)((UInt8 *)e + 0x18), sy = *(float *)((UInt8 *)e + 0x1C);
@@ -7202,10 +7240,10 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 				if(!control) continue;
 
 				// Teclas de movimento (o regresso ao rumo nao corre contra o TDM enquanto andas).
-				if(*control == strings->forward)			g_kFwd = held;
-				else if(*control == strings->back)			g_kBack = held;
-				else if(*control == strings->strafeLeft)	g_kLeft = held;
-				else if(*control == strings->strafeRight)	g_kRight = held;
+				if(*control == strings->forward) { g_kFwd = held; if(!g_menuGate) SetMoveKey(1, held); }
+				else if(*control == strings->back) { g_kBack = held; if(!g_menuGate) SetMoveKey(2, held); }
+				else if(*control == strings->strafeLeft) { g_kLeft = held; if(!g_menuGate) SetMoveKey(4, held); }
+				else if(*control == strings->strafeRight) { g_kRight = held; if(!g_menuGate) SetMoveKey(8, held); }
 				g_moveHeld = (g_kFwd || g_kBack || g_kLeft || g_kRight) ? 1 : 0;
 				// v0.26.1: BeamWalkLeap liga logo ao premir o salto em cima da viga / na zona de borda (antes de o jogo mudar de estado)
 				if(held && *control == strings->jump) InterlockedExchange(&g_envKick, 1);
@@ -7270,7 +7308,6 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 				KhaosHost::SetIniPath(g_iniPath);
 #endif
 				LoadConfig();
-				_MESSAGE("horse: MountEnd fix hook %s", MountedMovement::Install(&g_cfg.horseMountSwimFix, &g_cfg.enabled) ? "installed" : "unavailable");
 				NordicSettings::Refresh();
 				
 				{
@@ -7289,6 +7326,7 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 
 			case SKSEMessagingInterface::kMessage_PreLoadGame:
 				g_gameLive = 0;
+				ResetMoveSnapshot();
 				g_envFilterReset = 1;
 				if(g_lockOwn) LockOff("loading a game");
 				break;
@@ -7341,6 +7379,17 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 
 extern "C"
 {
+void __cdecl DU_ReadMoveInput(float* x, float* y, bool* digital)
+{
+    if(!x || !y) return;
+    if(!g_gameLive || !g_cfg.enabled || g_menuGate)
+    {
+        *x = *y = 0.0f;
+        if(digital) *digital = false;
+        return;
+    }
+    ReadMoveSnapshot(x, y, digital);
+}
 bool __cdecl DU_TargetOwnsRotation()
 {
     return g_lockOwn || g_active || g_menuGate || !g_gameLive;

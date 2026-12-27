@@ -404,7 +404,6 @@ inline const std::vector<MenuItem> & Items()
     add({ 1, kToggle, Tr("Shot prediction", "Previsao do disparo", "Prediccion del disparo"), "SoftTarget", "PredictEnabled", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 3);
     add({ 1, kFloat, Tr("Prediction strength (%)", "Forca da previsao (%)", "Fuerza de prediccion (%)"), "SoftTarget", "PredictStrength", 0.0000f, 200.0000f, 5.0000f, 100.0000f, "%.0f", nullptr, 0, kActNone }, 3);
     add({ 2, kToggle, Tr("Directional movement", "Movimento direcional", "Movimiento direccional"), "SoftTarget", "MoveRemap", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 0);
-    add({ 2, kToggle, Tr("Fix swimming state after mounting", "Corrigir estado de natação ao montar", "Corregir natación al montar"), "SoftTarget", "HorseMountSwimFix", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 4);
     add({ 2, kToggle, Tr("Sensors enabled", "Sensores ligados", "Sensores activos"), "SoftTarget", "EnvProbe", 0, 1, 1, 1, nullptr, nullptr, 0, kActNone }, 1);
     add({ 2, kChoice, Tr("Sensor performance", "Desempenho dos sensores", "Rendimiento de sensores"), "SoftTarget", "EnvPerformance", 0, 2, 1, 2, nullptr, ChoicesPerf(), 3, kActNone }, 1);
     add({ 2, kFloat, Tr("Detection distance (walk)", "Distancia de deteccao (andar)", "Distancia de deteccion (caminar)"), "SoftTarget", "EnvWalkDistance", 80.0000f, 600.0000f, 10.0000f, 230.0000f, "%.0f", nullptr, 0, kActNone }, 1);
