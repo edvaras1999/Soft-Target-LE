@@ -41,7 +41,7 @@ namespace NordicSettings
         case 11: return "RaySense";
         case 12: return Tr("Beams", "Vigas", "Vigas");
         case 13: return Tr("Edges and obstacles", "Bordas e obstaculos", "Bordes y obstaculos");
-        case 14: return Tr("Animation conditions", "Condicoes de animacao", "Condiciones de animacion");
+        case 14: return Tr("Mounted / animation conditions", "Montada / condicoes de animacao", "Montura / condiciones de animacion");
         default: return Tr("Indicators", "Indicadores", "Indicadores");
         }
     }

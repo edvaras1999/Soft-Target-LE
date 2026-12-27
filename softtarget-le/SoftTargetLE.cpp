@@ -29,6 +29,7 @@
 #include "skse/ScaleformCallbacks.h"
 #include "Log.h"
 #include "Engine.h"
+#include "MountedMovement.h"
 #include "KhaosHost.h"
 extern "C" bool __cdecl DU_StartCoeus();
 extern "C" void __cdecl DU_CoeusMoveStats(LONG*, LONG*, LONG*, LONG*);
@@ -73,6 +74,7 @@ namespace
 	// ------------------------------------------------------------------ afinacoes (.ini)
 	struct Config
 	{
+		int		horseMountSwimFix;
 		
 		int		enabled;		// 1 = ligado
 		int		logOnly;		// 1 = so escreve no log, nao vira o personagem
@@ -280,6 +282,7 @@ namespace
 	struct Opt { const char * key; char type; void * ptr; float def; };
 	Opt g_opts[] =
 	{
+		{ "HorseMountSwimFix", 'i', &g_cfg.horseMountSwimFix, 1.0f },
 		{ "Enabled",				'i', &g_cfg.enabled,			1.0f },
 		{ "LogOnly",				'i', &g_cfg.logOnly,			0.0f },
 		{ "Verbose",				'i', &g_cfg.verbose,			0.0f },
@@ -7267,6 +7270,7 @@ bool InCoeusProfile() { return g_cfg.freeCamEnabled != 0; }
 				KhaosHost::SetIniPath(g_iniPath);
 #endif
 				LoadConfig();
+				_MESSAGE("horse: MountEnd fix hook %s", MountedMovement::Install(&g_cfg.horseMountSwimFix, &g_cfg.enabled) ? "installed" : "unavailable");
 				NordicSettings::Refresh();
 				
 				{
